@@ -2,14 +2,15 @@
 
 ## Next session focus
 
-Continue from a Mac checkout of `haquadrant`. GitHub Release 1.2.0 is public. Bugfix 1.2.1 for the `Plugin.pm` `dirname` import is prepared and publication is authorized, but is not yet recorded as completed here. Adding the repository to LMS, installing on the Touch and the physical acceptance test require separate explicit authorization. Do not begin by rewriting the architecture.
+Continue from a Mac checkout of `haquadrant`. GitHub Release 1.2.1 is public and its three assets were verified without authentication; Release 1.2.0 remains unchanged. Adding the updated repository to LMS, installing on the Touch and the physical acceptance test require separate explicit authorization. Do not begin by rewriting the architecture.
 
 ## Current state
 
 - The initial source import is version 1.2.0.
-- The current bugfix candidate is 1.2.1: `Plugin.pm` imports `dirname` from `File::Basename` and `t/02-plugin-load.t` covers the load failure.
+- The current release is 1.2.1: `Plugin.pm` imports `dirname` from `File::Basename` and `t/02-plugin-load.t` covers the load failure. Its tag points to commit `457af44`.
 - `scripts/build.sh` now builds the legacy flat applet zip, versioned official plugin and applet packages and `dist/repo.xml`. Without `HAQUADRANT_REPO_BASE_URL`, the XML uses the reserved `example.invalid` placeholder and is not publishable.
 - Creator metadata is `thomaskoopmans`. GitHub Release 1.2.0 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.0`; its tag points to commit `014084c`.
+- GitHub Release 1.2.1 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.1`; repository XML: `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1/repo.xml`.
 - The plugin supports `quadrants`, `clock`, `wattson` and `energy` in one config-driven rotation. Configurations without a type remain `quadrants`.
 - `examples/screens.conf` contains the isolated five-screen test rotation: clock, quadrants, Wattson, Energy and a final quadrant screen with a missing sensor.
 - `AGENTS.md` contains the stable contributor and deployment rules. `README.md` contains installation, configuration and acceptance instructions.
@@ -35,12 +36,12 @@ The mock preflight validates the Python script and its expectations only. It doe
 - A read-only LMS query reached the user-supplied endpoint and found one connected `fab4` Touch.
 - The automated preflight was attempted with HA helper changes disabled and stopped at HTTP 404 for `/plugins/HAQuadrant/repo.xml`; the repository endpoint is absent on that LMS. No deployment or physical Touch acceptance was performed. `HA_URL` and `HA_TOKEN` were not set. No private network address or player identifier is recorded here.
 
-## Bugfix 1.2.1 candidate — 2026-12-24
+## Bugfix 1.2.1 release verification — 2026-12-24
 
 - LMS logged that `dirname` was incorrectly imported from `File::Spec::Functions` at `Plugin.pm:7`. The fix imports `dirname` from `File::Basename` and keeps `catfile` in `File::Spec::Functions`.
 - `prove -Iserver-plugin t/`: all 83 assertions passed, including the new real `Plugin.pm` load test. A negative control with the old import failed with the same export error. `python3 tests/test_repository.py`: all 10 tests passed.
 - The GitHub Release 1.2.1 candidate built successfully. Plugin SHA-1: `d831ac43225127c1c824de0a334e26096cef635c`; applet SHA-1: `281d235a92cda1e3aa1c4c1fb7dac04b85fa377e`. The fixed import, version, XML URLs, package layouts and embedded applet were independently verified inside the artifacts.
-- Publication is authorized but had not yet run when this candidate was recorded.
+- With explicit authorization, `main` was pushed as `457af44`; tag `1.2.1` points to the same commit. Release: `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.1`. All three assets were downloaded without a GitHub token and matched the local bytes; the corrected import was verified inside the public plugin zip. Existing Release 1.2.0 was not changed. No LMS or Touch changes were performed.
 
 ## GitHub Release verification — 2026-12-24
 
@@ -52,7 +53,7 @@ The mock preflight validates the Python script and its expectations only. It doe
 ## Not verified
 
 - The Lua tests were not executed because no Lua interpreter or Lua parser was available.
-- The real plugin was not loaded into LMS. Supervisor authentication, asynchronous LMS callbacks and the applet installer were not exercised end to end.
+- Release 1.2.1 has not been loaded into LMS. Supervisor authentication, asynchronous LMS callbacks and the applet installer were not exercised end to end.
 - The public GitHub artifacts were downloaded and verified, but the Lyrion server-plugin installer and Touch applet installer have not been exercised end to end.
 - No physical Touch test was run. Rendering, font fitting, rotation, tap handling, restart recovery and readability at 2 meters still require acceptance on the device.
 - The REUK Wattson page blocked automated access. Wattson is an approximation based on available search results and CNET, not a verified reproduction of the original device.
@@ -74,7 +75,7 @@ See `README.md` for the full configuration contract and `AGENTS.md` for change c
 ## Next actions
 
 1. After subsequent changes, run the local commands in `README.md` and keep `AGENTS.md` and this handoff synchronized.
-2. After separate explicit authorization, add `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1/repo.xml` under LMS `Settings > Manage Plugins > Additional Repositories` and install the server plugin.
+2. After separate explicit authorization, replace the previous 1.2.0 repository URL with `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1/repo.xml` under LMS `Settings > Manage Plugins > Additional Repositories` and install the server plugin. The old URL continues to point to Release 1.2.0.
 3. Install the applet on the Touch and configure `examples/screens.conf` with the helpers from `tests/ha/test_helpers.yaml`.
 4. Execute the automated preflight with `HAQUADRANT_REPO_URL` and `HAQUADRANT_REQUIRE_PLUGIN=1`.
 5. Perform the visual acceptance matrix in `README.md` and record actual results and remaining limitations here or in a repository issue. Do not mark Touch acceptance as passed until it has physically run.
