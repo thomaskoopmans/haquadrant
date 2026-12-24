@@ -2,11 +2,12 @@
 
 ## Next session focus
 
-Continue from a Mac checkout of `haquadrant`. GitHub Release 1.2.0 on `thomaskoopmans/haquadrant` is public and its three assets were verified without authentication. Adding the repository to LMS, installing on the Touch and the physical acceptance test require separate explicit authorization. Do not begin by rewriting the architecture.
+Continue from a Mac checkout of `haquadrant`. GitHub Release 1.2.0 is public. Bugfix 1.2.1 for the `Plugin.pm` `dirname` import is prepared and publication is authorized, but is not yet recorded as completed here. Adding the repository to LMS, installing on the Touch and the physical acceptance test require separate explicit authorization. Do not begin by rewriting the architecture.
 
 ## Current state
 
 - The initial source import is version 1.2.0.
+- The current bugfix candidate is 1.2.1: `Plugin.pm` imports `dirname` from `File::Basename` and `t/02-plugin-load.t` covers the load failure.
 - `scripts/build.sh` now builds the legacy flat applet zip, versioned official plugin and applet packages and `dist/repo.xml`. Without `HAQUADRANT_REPO_BASE_URL`, the XML uses the reserved `example.invalid` placeholder and is not publishable.
 - Creator metadata is `thomaskoopmans`. GitHub Release 1.2.0 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.0`; its tag points to commit `014084c`.
 - The plugin supports `quadrants`, `clock`, `wattson` and `energy` in one config-driven rotation. Configurations without a type remain `quadrants`.
@@ -33,6 +34,13 @@ The mock preflight validates the Python script and its expectations only. It doe
 - `lua tests/test_util.lua`: not run; no `lua`, `lua5.1`, `lua5.2`, `lua5.3`, `lua5.4` or `luajit` interpreter is installed (`lua`: command not found).
 - A read-only LMS query reached the user-supplied endpoint and found one connected `fab4` Touch.
 - The automated preflight was attempted with HA helper changes disabled and stopped at HTTP 404 for `/plugins/HAQuadrant/repo.xml`; the repository endpoint is absent on that LMS. No deployment or physical Touch acceptance was performed. `HA_URL` and `HA_TOKEN` were not set. No private network address or player identifier is recorded here.
+
+## Bugfix 1.2.1 candidate — 2026-12-24
+
+- LMS logged that `dirname` was incorrectly imported from `File::Spec::Functions` at `Plugin.pm:7`. The fix imports `dirname` from `File::Basename` and keeps `catfile` in `File::Spec::Functions`.
+- `prove -Iserver-plugin t/`: all 83 assertions passed, including the new real `Plugin.pm` load test. A negative control with the old import failed with the same export error. `python3 tests/test_repository.py`: all 10 tests passed.
+- The GitHub Release 1.2.1 candidate built successfully. Plugin SHA-1: `d831ac43225127c1c824de0a334e26096cef635c`; applet SHA-1: `281d235a92cda1e3aa1c4c1fb7dac04b85fa377e`. The fixed import, version, XML URLs, package layouts and embedded applet were independently verified inside the artifacts.
+- Publication is authorized but had not yet run when this candidate was recorded.
 
 ## GitHub Release verification — 2026-12-24
 
@@ -66,7 +74,7 @@ See `README.md` for the full configuration contract and `AGENTS.md` for change c
 ## Next actions
 
 1. After subsequent changes, run the local commands in `README.md` and keep `AGENTS.md` and this handoff synchronized.
-2. After separate explicit authorization, add `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.0/repo.xml` under LMS `Settings > Manage Plugins > Additional Repositories` and install the server plugin.
+2. After separate explicit authorization, add `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1/repo.xml` under LMS `Settings > Manage Plugins > Additional Repositories` and install the server plugin.
 3. Install the applet on the Touch and configure `examples/screens.conf` with the helpers from `tests/ha/test_helpers.yaml`.
 4. Execute the automated preflight with `HAQUADRANT_REPO_URL` and `HAQUADRANT_REQUIRE_PLUGIN=1`.
 5. Perform the visual acceptance matrix in `README.md` and record actual results and remaining limitations here or in a repository issue. Do not mark Touch acceptance as passed until it has physically run.

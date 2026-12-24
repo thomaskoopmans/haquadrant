@@ -44,6 +44,7 @@ Read `README.md` for the user-facing configuration and deployment contract. Read
 ## Test and debugging guidance
 
 - `t/01-util.t` covers parsing, threshold colors, Wattson bands, value formatting, HA configuration and countdown calculations.
+- `t/02-plugin-load.t` loads the real `Plugin.pm` with minimal LMS shims and covers load-time imports and the applet path.
 - `tests/test_util.lua` covers pure colors, screen geometry, Wattson segments, Energy layout and text helpers.
 - `tests/test_repository.py` covers official repository XML, package layout, SHA-1 values and legacy/official preflight XML reading.
 - `tests/touch/preflight.py` checks the real LMS JSON-RPC contract when pointed at a real LMS. A mock server validates the script only; it does not execute the Perl plugin or Lua renderer.

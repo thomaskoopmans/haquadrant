@@ -236,9 +236,12 @@ class RepositoryTest(unittest.TestCase):
             )
 
             dist = checkout / "dist"
+            version = ET.parse(
+                str(checkout / "server-plugin" / "HAQuadrant" / "install.xml")
+            ).getroot().findtext("version")
             legacy_applet = dist / "HAQuadrant.zip"
-            versioned_applet = dist / "HAQuadrant-Applet-1.2.0.zip"
-            plugin_path = dist / "HAQuadrant-Plugin-1.2.0.zip"
+            versioned_applet = dist / ("HAQuadrant-Applet-%s.zip" % version)
+            plugin_path = dist / ("HAQuadrant-Plugin-%s.zip" % version)
             for applet_path in (legacy_applet, versioned_applet):
                 with zipfile.ZipFile(str(applet_path)) as archive:
                     names = archive.namelist()

@@ -4,7 +4,8 @@ use strict;
 use warnings;
 use base qw(Slim::Plugin::Base);
 
-use File::Spec::Functions qw(catfile dirname);
+use File::Basename qw(dirname);
+use File::Spec::Functions qw(catfile);
 use Digest::SHA qw(sha1_hex);
 use JSON::PP qw(decode_json);
 
@@ -19,7 +20,7 @@ use Plugins::HAQuadrant::Util qw(
     backgroundColorForValue wattsonLevelForValue cheapCountdown $VIRTUAL_COUNTDOWN
 );
 
-our $VERSION = '1.2.0';
+our $VERSION = '1.2.1';
 
 my $log = Slim::Utils::Log->addLogCategory({
     category     => 'plugin.haquadrant',
