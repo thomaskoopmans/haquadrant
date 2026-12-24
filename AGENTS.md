@@ -15,6 +15,7 @@ Read `README.md` for the user-facing configuration and deployment contract. Read
 - Keep the four screen types config-driven: `quadrants`, `clock`, `wattson` and `energy`. Do not replace them with a separate hard-coded rotation.
 - Keep the applet compatible with the old SqueezePlay Lua environment. Avoid Lua 5.2+ syntax and new module dependencies. `HAQuadrantUtil.lua` must remain free of Jive imports so its pure helpers can be tested with plain Lua.
 - Keep the generated applet zip flat. Never add directory entries or edit the zip directly. Run `scripts/build.sh` after changing applet files.
+- Keep official Lyrion repository artifacts generated, not hand-edited: plugin metadata at plugin-zip root, applet files at applet-zip root, and matching SHA-1 values in `dist/repo.xml` for both extensions.
 - Do not store sensor values, HA tokens, LMS credentials or other secrets in radio settings, flash, source files or test fixtures. Use environment variables for local preflight credentials.
 - Treat Home Assistant states and forecast attributes as untrusted input. Missing, unknown, unavailable and malformed values must produce the documented fallback rather than crash the plugin or applet.
 - Do not claim that the Energy screen reads HA Energy frontend cards or WebSocket data. It reads current entity states through REST. Euro values require suitable daily cost or balance helpers.
@@ -32,23 +33,25 @@ Read `README.md` for the user-facing configuration and deployment contract. Read
    ```bash
    prove -Iserver-plugin t/
    lua tests/test_util.lua
-   python3 -m py_compile tests/touch/preflight.py
+   python3 -m py_compile scripts/render_repository.py tests/test_repository.py tests/touch/preflight.py
+   python3 tests/test_repository.py
    bash scripts/build.sh
    ```
 
-5. Inspect the zip listing and confirm that it contains only `HAQuadrantApplet.lua`, `HAQuadrantMeta.lua`, `HAQuadrantUtil.lua` and `strings.txt` at archive root.
+5. Inspect all package listings. Confirm both applet zips contain only `HAQuadrantApplet.lua`, `HAQuadrantMeta.lua`, `HAQuadrantUtil.lua` and `strings.txt` at archive root with no directory entries. Confirm the plugin zip has `Plugin.pm` and `install.xml` at root, then parse `dist/repo.xml` and verify both SHA-1 values.
 6. If LMS, Home Assistant or a Touch is available, run the preflight and the visual acceptance matrix. Report exactly which checks ran and which did not.
 
 ## Test and debugging guidance
 
 - `t/01-util.t` covers parsing, threshold colors, Wattson bands, value formatting, HA configuration and countdown calculations.
 - `tests/test_util.lua` covers pure colors, screen geometry, Wattson segments, Energy layout and text helpers.
+- `tests/test_repository.py` covers official repository XML, package layout, SHA-1 values and legacy/official preflight XML reading.
 - `tests/touch/preflight.py` checks the real LMS JSON-RPC contract when pointed at a real LMS. A mock server validates the script only; it does not execute the Perl plugin or Lua renderer.
 - Use LMS logging category `plugin.haquadrant` for server-side failures. Separate fetch/authentication failures from applet rendering failures before changing code.
-- After applet changes, rebuild the zip, restart the LMS add-on and reinstall the applet on the Touch so the sha1 matches.
+- After applet changes, rebuild all repository artifacts. After an authorized repository update, restart LMS and reinstall the applet on the Touch so the sha1 matches.
 
 ## Deployment boundary
 
-Development can happen on macOS or another workstation. Deployment still requires copying `server-plugin/HAQuadrant`, including the generated `AppletDist`, into the LMS plugins directory of the HA add-on. The physical Touch remains the acceptance device for rendering, rotation, tap handling, restart recovery and 2-meter readability.
+Development can happen on macOS or another workstation. Deployment uses the official Lyrion repository route: build the versioned plugin and applet packages plus `dist/repo.xml`, publish them only after explicit authorization, add the repository URL under LMS `Settings > Manage Plugins > Additional Repositories`, then install the server plugin and Touch applet. The selected hosting route is a public GitHub Release whose tag matches the plugin version; LMS downloads without GitHub credentials. Copying `server-plugin/HAQuadrant` into the LMS plugins directory is a legacy fallback, not the preferred route. The physical Touch remains the acceptance device for rendering, rotation, tap handling, restart recovery and 2-meter readability.
 
 Do not publish, deploy, delete repositories or change shared systems without explicit authorization for that action.

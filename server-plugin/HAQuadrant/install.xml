@@ -4,7 +4,7 @@
   <module>Plugins::HAQuadrant::Plugin</module>
   <version>1.2.0</version>
   <description>PLUGIN_HAQUADRANT_DESC</description>
-  <creator>Piet Snot</creator>
+  <creator>thomaskoopmans</creator>
   <defaultState>enabled</defaultState>
   <optionsURL>plugins/HAQuadrant/settings/basic.html</optionsURL>
   <type>2</type>

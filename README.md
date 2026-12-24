@@ -18,15 +18,17 @@ AGENTS.md                         Instructions for coding agents
 HANDOFF.md                        Current state and next actions
 server-plugin/HAQuadrant/         LMS plugin, settings and metadata
 radio-applet/HAQuadrant/          SqueezePlay Lua applet and pure helpers
-scripts/build.sh                  Builds the flat applet zip
+scripts/build.sh                  Builds legacy and official Lyrion artifacts
+scripts/render_repository.py      Validates packages and renders repository XML
 t/01-util.t                       Perl tests for parsing, colors and countdown logic
 tests/test_util.lua               Lua tests for pure layout and color helpers
+tests/test_repository.py          Repository package and XML tests
 tests/ha/test_helpers.yaml        Isolated Home Assistant test helpers
 tests/touch/preflight.py          LMS/Touch JSON-RPC preflight
 examples/screens.conf             Five-screen isolated test configuration
 ```
 
-`server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip` and `dist/` are generated build outputs. Do not edit them directly.
+`server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip` and `dist/` are generated build outputs. This includes the legacy applet zip, versioned plugin and applet packages, SHA-1 files and `dist/repo.xml`. Do not edit them directly.
 
 ## Prerequisites
 
@@ -35,7 +37,7 @@ examples/screens.conf             Five-screen isolated test configuration
 - Home Assistant for live sensor states.
 - Perl with `Test::More` and `Time::Local` for the Perl tests.
 - A Lua interpreter compatible with the applet's Lua 5.1-era syntax for the pure helper tests.
-- Python 3 for the preflight script. It uses only the standard library.
+- Python 3 for the repository renderer, repository tests and preflight script. They use only the standard library.
 - `zip`, `unzip` and `shasum` or `sha1sum` for the build.
 
 ## Build and local checks
@@ -45,13 +47,27 @@ Run from the repository root:
 ```bash
 prove -Iserver-plugin t/
 lua tests/test_util.lua
-python3 -m py_compile tests/touch/preflight.py
+python3 -m py_compile scripts/render_repository.py tests/test_repository.py tests/touch/preflight.py
+python3 tests/test_repository.py
 bash scripts/build.sh
 ```
 
-The build creates `dist/HAQuadrant.zip` and copies it to `server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip`.
+The build creates:
 
-The applet zip must remain flat: all four files at archive root and no directory entries. `scripts/build.sh` checks this because directory entries can hang the SqueezePlay applet installer.
+- `dist/HAQuadrant.zip`: the legacy flat applet zip, also copied to `server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip`.
+- `dist/HAQuadrant-Plugin-<version>.zip`: the server plugin with `Plugin.pm` and `install.xml` at archive root, including `AppletDist` for the legacy endpoint.
+- `dist/HAQuadrant-Applet-<version>.zip`: a byte-identical, versioned copy of the flat applet zip for the hosted repository.
+- `dist/repo.xml`: official Lyrion XML with both plugin and applet entries, download URLs and SHA-1 values.
+
+The applet zip must remain flat: all four files at archive root and no directory entries. `scripts/build.sh` and the renderer check this because directory entries can hang the SqueezePlay applet installer.
+
+Without configuration, `dist/repo.xml` uses the reserved `https://example.invalid/haquadrant` placeholder and is deliberately not publishable. For the selected GitHub Releases route, use a tag that matches the plugin version:
+
+```bash
+HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.0" bash scripts/build.sh
+```
+
+Upload `repo.xml` and both versioned zips as assets on that release. The GitHub repository must be public because LMS downloads without GitHub credentials. The verified creator is `thomaskoopmans`. The build only writes local files; it does not publish artifacts, add a repository to LMS or install software.
 
 ## Configuration
 
@@ -128,12 +144,21 @@ The virtual `virtual.cheap_countdown` cell reads `raw_today` and `raw_tomorrow` 
 
 ## Install on LMS and Touch
 
-1. Run `bash scripts/build.sh` on the development machine.
-2. Copy the complete `server-plugin/HAQuadrant` folder, including the generated `AppletDist` folder, into the LMS `Plugins` directory of the Home Assistant add-on.
-3. Restart the LMS add-on.
-4. In LMS, open Settings, Plugins, HAQuadrant Screensaver. Configure the HA connection, rotation and screen configuration, then save.
-5. On the Touch, open Settings, Advanced, Applet Installer. Select HAQuadrant or add `http://<lms-ip>:9000/plugins/HAQuadrant/repo.xml`.
-6. Select HA Quadrant under Settings, Screensaver.
+The preferred route is the official Lyrion extension repository. The build script only creates local artifacts; it does not publish them or change LMS.
+
+1. Set `HAQUADRANT_REPO_BASE_URL` to the GitHub Release download URL whose tag matches the plugin version, then run `bash scripts/build.sh`.
+2. After explicit authorization and owner verification, create the matching tag and GitHub Release. Upload `dist/repo.xml`, `dist/HAQuadrant-Plugin-<version>.zip` and `dist/HAQuadrant-Applet-<version>.zip` as release assets. Make the repository public before expecting LMS to download them; do not upload a placeholder build.
+3. In LMS, open `Settings > Manage Plugins > Additional Repositories`, enter `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.0/repo.xml` and click Apply. Verify that you trust `thomaskoopmans` before allowing downloads.
+4. Install the HAQuadrant server plugin from `Manage Plugins` and restart LMS if prompted.
+5. In LMS, open Settings, Plugins, HAQuadrant Screensaver. Configure the HA connection, rotation and screen configuration, then save.
+6. On the Touch, open Settings, Advanced, Applet Installer. Select HA Quadrant and install it; restart the Touch if prompted.
+7. Select HA Quadrant under Settings, Screensaver.
+
+Adding a self-hosted repository does not add HAQuadrant to Lyrion's central catalog. Central inclusion requires a separate authorized submission to `LMS-Community/lms-plugin-repository` (`include.json`); this build does not make that change.
+
+### Legacy manual installation
+
+For an existing manual setup only, run `bash scripts/build.sh`, copy the complete `server-plugin/HAQuadrant` folder including `AppletDist` into the LMS `Plugins` directory, and restart the LMS add-on. The Touch can then use `http://<lms-ip>:9000/plugins/HAQuadrant/repo.xml` in Applet Installer. This is a compatibility fallback, not the preferred route for new installations.
 
 Values refresh every 60 seconds. Clocks update every second. Tap exits the screensaver.
 
@@ -150,9 +175,17 @@ export TOUCH_MAC="<touch-mac>"
 python3 tests/touch/preflight.py
 ```
 
-For automated helper and color changes, also set `HA_URL` and `HA_TOKEN` for the dedicated test helpers only. The script restores Level and Value to 50 and Power to 1000 afterwards.
+To validate a hosted official repository instead of the legacy on-LMS endpoint, also run:
 
-The preflight checks the repository XML, fab4 target, zip sha1, connected Touch, five screen types, Wattson color/band data, Energy role order and the missing-sensor fallback. It does not replace visual acceptance on the physical Touch. Check the Wattson color boundaries, Energy top bar and tiles, rotation, tap behavior, restart recovery and readability at 2 meters.
+```bash
+export HAQUADRANT_REPO_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.0/repo.xml"
+export HAQUADRANT_REQUIRE_PLUGIN=1
+python3 tests/touch/preflight.py
+```
+
+This checks both package downloads and their SHA-1 values. It does not add the repository to LMS or install software. For automated helper and color changes, also set `HA_URL` and `HA_TOKEN` for the dedicated test helpers only. The script restores Level and Value to 50 and Power to 1000 afterwards.
+
+The preflight checks the repository XML, fab4 target, zip sha1, connected Touch, five screen types, Wattson color/band data, Energy role order and the missing-sensor fallback. With `HAQUADRANT_REQUIRE_PLUGIN=1`, it also requires and validates the server plugin entry. It does not replace visual acceptance on the physical Touch. Check the Wattson color boundaries, Energy top bar and tiles, rotation, tap behavior, restart recovery and readability at 2 meters.
 
 ## References
 
@@ -160,6 +193,8 @@ The preflight checks the repository XML, fab4 target, zip sha1, connected Touch,
 - [Home Assistant grid sensor instructions](https://www.home-assistant.io/docs/energy/electricity-grid/)
 - [Home Assistant REST API](https://developers.home-assistant.io/docs/api/rest/)
 - [Lyrion JSON-RPC documentation](https://lyrion.org/reference/cli/using-the-cli/)
+- [Lyrion repository file reference](https://lyrion.org/reference/repository-dev/)
+- [Lyrion applet installer instructions](https://lyrion.org/reference/installing-applets/)
 - [SqueezePlay applet documentation](https://wiki.lyrion.org/index.php/SqueezePlay_Applets.html), legacy read-only reference
 - [Nornode lms-ha-screensaver](https://github.com/Nornode/lms-ha-screensaver), MIT-licensed reference for dispatch, async fetch, Supervisor auth and installer patterns
 - [REUK Wattson description](http://www.reuk.co.uk/wordpress/shopping/wattson-energy-meter/) and [CNET Wattson review](https://www.cnet.com/culture/hands-on-with-the-wattson-wireless-power-monitor/), with the access limitation described above

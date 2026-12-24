@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Tests for the local Lyrion repository builder and preflight XML reader."""
+
+import contextlib
+import hashlib
+import importlib.util
+import io
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+import xml.etree.ElementTree as ET
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+renderer = load_module(
+    "haquadrant_render_repository", ROOT / "scripts" / "render_repository.py"
+)
+preflight = load_module(
+    "haquadrant_touch_preflight", ROOT / "tests" / "touch" / "preflight.py"
+)
+
+
+INSTALL_XML = """<?xml version="1.0"?>
+<extension>
+  <version>1.2.0</version>
+  <creator>Example &amp; Owner</creator>
+  <targetApplication>
+    <minVersion>8.0</minVersion>
+    <maxVersion>*</maxVersion>
+  </targetApplication>
+</extension>
+"""
+
+
+class RepositoryTest(unittest.TestCase):
+    def make_packages(self, directory, plugin_pm_version="1.2.0"):
+        plugin_path = directory / "HAQuadrant-Plugin-1.2.0.zip"
+        applet_path = directory / "HAQuadrant-Applet-1.2.0.zip"
+        plugin_files = {
+            "Plugin.pm": "our $VERSION = '%s';\n" % plugin_pm_version,
+            "Settings.pm": "package Plugins::HAQuadrant::Settings;\n",
+            "Util.pm": "package Plugins::HAQuadrant::Util;\n",
+            "install.xml": INSTALL_XML,
+            "strings.txt": "PLUGIN_HAQUADRANT\n",
+            "HTML/EN/plugins/HAQuadrant/settings/basic.html": "settings\n",
+            "AppletDist/HAQuadrant.zip": b"legacy applet bytes",
+        }
+        with zipfile.ZipFile(str(plugin_path), "w") as archive:
+            for name, content in plugin_files.items():
+                archive.writestr(name, content)
+        with zipfile.ZipFile(str(applet_path), "w") as archive:
+            for name in renderer.APPLET_FILES:
+                archive.writestr(name, "test " + name)
+        return plugin_path, applet_path
+
+    def render(self, plugin_path, applet_path, output_path, base_url):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(
+            io.StringIO()
+        ):
+            result = renderer.main(
+                [
+                    "--version",
+                    "1.2.0",
+                    "--plugin-zip",
+                    str(plugin_path),
+                    "--applet-zip",
+                    str(applet_path),
+                    "--base-url",
+                    base_url,
+                    "--output",
+                    str(output_path),
+                ]
+            )
+        return result
+
+    def test_official_xml_contains_both_packages_and_independent_sha1(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            plugin_path, applet_path = self.make_packages(directory)
+            output_path = directory / "repo.xml"
+            base_url = "https://example.test/a&b"
+            self.assertEqual(
+                self.render(plugin_path, applet_path, output_path, base_url), 0
+            )
+
+            raw_xml = output_path.read_text(encoding="utf-8")
+            self.assertIn("a&amp;b", raw_xml)
+            root = ET.fromstring(raw_xml)
+            plugin = root.find("./plugins/plugin")
+            applet = root.find("./applets/applet")
+            self.assertIsNotNone(plugin)
+            self.assertIsNotNone(applet)
+            self.assertEqual(plugin.attrib["name"], "HAQuadrant")
+            self.assertEqual(plugin.attrib["version"], "1.2.0")
+            self.assertEqual(plugin.attrib["minTarget"], "8.0")
+            self.assertEqual(plugin.attrib["maxTarget"], "*")
+            self.assertEqual(
+                applet.attrib["target"], "baby|fab4|jive|squeezeplay|jivelite"
+            )
+            self.assertIn("fab4", applet.attrib["target"].split("|"))
+            self.assertEqual(plugin.findtext("creator"), "Example & Owner")
+            self.assertEqual(
+                plugin.findtext("url"),
+                base_url + "/" + plugin_path.name,
+            )
+            self.assertEqual(
+                applet.findtext("url"),
+                base_url + "/" + applet_path.name,
+            )
+            self.assertEqual(
+                plugin.findtext("sha"),
+                hashlib.sha1(plugin_path.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(
+                applet.findtext("sha"),
+                hashlib.sha1(applet_path.read_bytes()).hexdigest(),
+            )
+            self.assertNotIn("url", plugin.attrib)
+            self.assertNotIn("sha", plugin.attrib)
+
+    def test_trailing_slash_base_url_preserves_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            plugin_path, applet_path = self.make_packages(directory)
+            output_path = directory / "repo.xml"
+            self.assertEqual(
+                self.render(
+                    plugin_path,
+                    applet_path,
+                    output_path,
+                    "https://example.test/repository/",
+                ),
+                0,
+            )
+            root = ET.parse(str(output_path)).getroot()
+            self.assertEqual(
+                root.findtext("./plugins/plugin/url"),
+                "https://example.test/repository/" + plugin_path.name,
+            )
+
+    def test_non_flat_applet_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            plugin_path, applet_path = self.make_packages(directory)
+            with zipfile.ZipFile(str(applet_path), "a") as archive:
+                archive.writestr("directory/", b"")
+            output_path = directory / "repo.xml"
+            self.assertEqual(
+                self.render(
+                    plugin_path,
+                    applet_path,
+                    output_path,
+                    "https://example.test/repository",
+                ),
+                1,
+            )
+            self.assertFalse(output_path.exists())
+
+    def test_plugin_version_mismatch_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            plugin_path, applet_path = self.make_packages(
+                directory, plugin_pm_version="9.9.9"
+            )
+            output_path = directory / "repo.xml"
+            self.assertEqual(
+                self.render(
+                    plugin_path,
+                    applet_path,
+                    output_path,
+                    "https://example.test/repository",
+                ),
+                1,
+            )
+            self.assertFalse(output_path.exists())
+
+    def test_unexpected_plugin_file_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            plugin_path, applet_path = self.make_packages(directory)
+            with zipfile.ZipFile(str(plugin_path), "a") as archive:
+                archive.writestr("unexpected.txt", "not part of the runtime")
+            output_path = directory / "repo.xml"
+            self.assertEqual(
+                self.render(
+                    plugin_path,
+                    applet_path,
+                    output_path,
+                    "https://example.test/repository",
+                ),
+                1,
+            )
+            self.assertFalse(output_path.exists())
+
+    def test_build_script_creates_fresh_official_artifacts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            checkout = Path(temporary) / "checkout"
+            checkout.mkdir()
+            for name in ("scripts", "radio-applet", "server-plugin"):
+                shutil.copytree(
+                    str(ROOT / name),
+                    str(checkout / name),
+                    ignore=shutil.ignore_patterns(
+                        "AppletDist", "__pycache__", "*.pyc"
+                    ),
+                )
+            environment = os.environ.copy()
+            environment["HAQUADRANT_REPO_BASE_URL"] = (
+                "https://example.test/haquadrant"
+            )
+            result = subprocess.run(
+                ["bash", "scripts/build.sh"],
+                cwd=str(checkout),
+                env=environment,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                universal_newlines=True,
+                timeout=120,
+            )
+            self.assertEqual(
+                result.returncode, 0, result.stdout + result.stderr
+            )
+
+            dist = checkout / "dist"
+            legacy_applet = dist / "HAQuadrant.zip"
+            versioned_applet = dist / "HAQuadrant-Applet-1.2.0.zip"
+            plugin_path = dist / "HAQuadrant-Plugin-1.2.0.zip"
+            for applet_path in (legacy_applet, versioned_applet):
+                with zipfile.ZipFile(str(applet_path)) as archive:
+                    names = archive.namelist()
+                self.assertEqual(len(names), 4)
+                self.assertEqual(set(names), set(renderer.APPLET_FILES))
+                self.assertTrue(all("/" not in name for name in names))
+
+            with zipfile.ZipFile(str(plugin_path)) as archive:
+                plugin_names = set(archive.namelist())
+                embedded_applet = archive.read("AppletDist/HAQuadrant.zip")
+            self.assertTrue(renderer.PLUGIN_REQUIRED_FILES <= plugin_names)
+            self.assertIn("Plugin.pm", plugin_names)
+            self.assertNotIn("HAQuadrant/Plugin.pm", plugin_names)
+            self.assertEqual(embedded_applet, versioned_applet.read_bytes())
+
+            root = ET.parse(str(dist / "repo.xml")).getroot()
+            for section, tag, artifact in (
+                ("plugins", "plugin", plugin_path),
+                ("applets", "applet", versioned_applet),
+            ):
+                element = root.find("./%s/%s" % (section, tag))
+                self.assertIsNotNone(element)
+                self.assertEqual(
+                    element.findtext("sha"),
+                    hashlib.sha1(artifact.read_bytes()).hexdigest(),
+                )
+
+    def test_preflight_reads_child_elements_and_legacy_attributes(self):
+        official = ET.fromstring(
+            "<applet><url>https://example.test/applet.zip</url>"
+            "<sha>abc123</sha></applet>"
+        )
+        legacy = ET.fromstring(
+            '<applet url="https://example.test/legacy.zip" sha="def456" />'
+        )
+        self.assertEqual(
+            preflight.repository_value(official, "url"),
+            "https://example.test/applet.zip",
+        )
+        self.assertEqual(preflight.repository_value(official, "sha"), "abc123")
+        self.assertEqual(
+            preflight.repository_value(legacy, "url"),
+            "https://example.test/legacy.zip",
+        )
+        self.assertEqual(preflight.repository_value(legacy, "sha"), "def456")
+
+    def test_preflight_resolves_relative_official_zip_url(self):
+        body = b"PK\x03\x04test zip bytes"
+        digest = hashlib.sha1(body).hexdigest()
+        element = ET.fromstring(
+            "<applet><url>HAQuadrant-Applet-1.2.0.zip</url>"
+            "<sha>%s</sha></applet>" % digest
+        )
+        with mock.patch.object(
+            preflight, "http_request", return_value=(200, body)
+        ) as request:
+            self.assertEqual(
+                preflight.check_zip_reference(
+                    element, "https://example.test/repository/repo.xml", "Applet"
+                ),
+                body,
+            )
+        request.assert_called_once_with(
+            "https://example.test/repository/HAQuadrant-Applet-1.2.0.zip"
+        )
+
+    def test_legacy_repository_keeps_lms_root_relative_links(self):
+        body = b"PK\x03\x04legacy zip"
+        digest = hashlib.sha1(body).hexdigest()
+        repo_url = "http://lms.example:9000/plugins/HAQuadrant/repo.xml"
+        xml_body = (
+            '<extensions><applets><applet name="HAQuadrant" target="fab4" '
+            'url="HAQuadrant.zip" sha="%s" /></applets></extensions>' % digest
+        ).encode("utf-8")
+        responses = {
+            repo_url: (200, xml_body),
+            "http://lms.example:9000/HAQuadrant.zip": (200, body),
+        }
+
+        def fake_request(url):
+            return responses[url]
+
+        with mock.patch.object(preflight, "HAQUADRANT_REPO_URL", ""), mock.patch.object(
+            preflight, "LMS_URL", "http://lms.example:9000"
+        ), mock.patch.object(
+            preflight, "HAQUADRANT_REQUIRE_PLUGIN", False
+        ), mock.patch.object(
+            preflight, "http_request", side_effect=fake_request
+        ) as request, contextlib.redirect_stdout(io.StringIO()):
+            preflight.check_repository()
+        self.assertEqual(request.call_count, 2)
+
+    def test_preflight_checks_official_plugin_and_applet(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            plugin_path, applet_path = self.make_packages(directory)
+            repo_path = directory / "repo.xml"
+            base_url = "https://example.test/repository"
+            repo_url = base_url + "/repo.xml"
+            self.assertEqual(
+                self.render(plugin_path, applet_path, repo_path, base_url), 0
+            )
+            responses = {
+                repo_url: (200, repo_path.read_bytes()),
+                base_url + "/" + plugin_path.name: (
+                    200,
+                    plugin_path.read_bytes(),
+                ),
+                base_url + "/" + applet_path.name: (
+                    200,
+                    applet_path.read_bytes(),
+                ),
+            }
+
+            def fake_request(url):
+                return responses[url]
+
+            with mock.patch.object(
+                preflight, "HAQUADRANT_REPO_URL", repo_url
+            ), mock.patch.object(
+                preflight, "HAQUADRANT_REQUIRE_PLUGIN", True
+            ), mock.patch.object(
+                preflight, "http_request", side_effect=fake_request
+            ) as request, contextlib.redirect_stdout(io.StringIO()):
+                preflight.check_repository()
+            self.assertEqual(request.call_count, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -265,7 +265,7 @@ sub getJiveExtensions {
                 name    => 'HAQuadrant',
                 title   => 'HA Quadrant Screensaver',
                 desc    => 'Four large-screen layouts: quadrants, clock, Wattson power colors and a photo-inspired Home Assistant energy dashboard.',
-                creator => 'Piet Snot',
+                creator => 'thomaskoopmans',
                 version => $VERSION,
                 url     => $serverUrl . '/plugins/HAQuadrant/HAQuadrant.zip',
                 relurl  => '/plugins/HAQuadrant/HAQuadrant.zip',
@@ -294,7 +294,7 @@ sub buildRepoXml {
 <extensions>
   <applets>
     <applet name="HAQuadrant"
-            creator="Piet Snot"
+            creator="thomaskoopmans"
             minTarget="7.7"
             maxTarget="*"
             target="baby|fab4|jive|squeezeplay|jivelite"

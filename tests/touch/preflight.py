@@ -10,6 +10,8 @@ Optional:
   TOUCH_MAC=aa:bb:cc:dd:ee:ff
   EXPECT_MODE=supervisor
   EXPECT_ROTATION=5
+  HAQUADRANT_REPO_URL=https://example.invalid/haquadrant/repo.xml
+  HAQUADRANT_REQUIRE_PLUGIN=1
   HA_URL=http://192.168.1.50:8123
   HA_TOKEN=token_used_only_to_change_the_dedicated_test_helpers
 """
@@ -25,6 +27,10 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 LMS_URL = os.environ.get("LMS_URL", "").rstrip("/")
+HAQUADRANT_REPO_URL = os.environ.get("HAQUADRANT_REPO_URL", "").strip()
+HAQUADRANT_REQUIRE_PLUGIN = os.environ.get(
+    "HAQUADRANT_REQUIRE_PLUGIN", ""
+).lower() in ("1", "true", "yes")
 HA_URL = os.environ.get("HA_URL", "").rstrip("/")
 HA_TOKEN = os.environ.get("HA_TOKEN", "")
 TOUCH_MAC = os.environ.get("TOUCH_MAC", "")
@@ -130,8 +136,36 @@ def find_touch():
     return candidates[0]
 
 
+def repository_value(element, tag):
+    """Read official child elements and legacy XML attributes."""
+    child = element.find(tag)
+    if child is not None and child.text and child.text.strip():
+        return child.text.strip()
+    return element.attrib.get(tag, "").strip()
+
+
+def check_zip_reference(element, repo_url, label, download_base_url=None):
+    zip_url = repository_value(element, "url")
+    require(zip_url, f"repo.xml has no {label} zip URL")
+    zip_url = urllib.parse.urljoin(download_base_url or repo_url, zip_url)
+    _, zip_body = http_request(zip_url)
+    require(zip_body.startswith(b"PK"), f"{label} download is not a zip file")
+    actual_sha = hashlib.sha1(zip_body).hexdigest()
+    expected_sha = repository_value(element, "sha").lower()
+    require(expected_sha, f"repo.xml has an empty {label} sha1")
+    require(
+        actual_sha == expected_sha,
+        f"{label} zip sha1 does not match repo.xml",
+    )
+    return zip_body
+
+
 def check_repository():
-    _, xml_body = http_request(LMS_URL + "/plugins/HAQuadrant/repo.xml")
+    repo_url = HAQUADRANT_REPO_URL or LMS_URL + "/plugins/HAQuadrant/repo.xml"
+    # Preserve the legacy endpoint's root-relative links.  Hosted official
+    # repositories resolve relative links against the XML location instead.
+    download_base_url = repo_url if HAQUADRANT_REPO_URL else LMS_URL + "/"
+    _, xml_body = http_request(repo_url)
     try:
         root = ET.fromstring(xml_body)
     except ET.ParseError as error:
@@ -146,16 +180,27 @@ def check_repository():
     require(applet is not None, "repo.xml does not advertise HAQuadrant")
     targets = applet.attrib.get("target", "").split("|")
     require("fab4" in targets, "repo.xml does not target fab4/Squeezebox Touch")
-    zip_url = applet.attrib.get("url", "")
-    require(zip_url, "repo.xml has no applet zip URL")
-    zip_url = urllib.parse.urljoin(LMS_URL + "/", zip_url)
-    _, zip_body = http_request(zip_url)
-    require(zip_body.startswith(b"PK"), "Applet download is not a zip file")
-    actual_sha = hashlib.sha1(zip_body).hexdigest()
-    expected_sha = applet.attrib.get("sha", "").lower()
-    require(expected_sha, "repo.xml has an empty sha1")
-    require(actual_sha == expected_sha, "Applet zip sha1 does not match repo.xml")
+    zip_body = check_zip_reference(
+        applet, repo_url, "Applet", download_base_url=download_base_url
+    )
     print(f"PASS repository, fab4 target and zip sha1 ({len(zip_body)} bytes)")
+
+    if HAQUADRANT_REQUIRE_PLUGIN:
+        plugin = next(
+            (
+                element for element in root.iter("plugin")
+                if element.attrib.get("name") == "HAQuadrant"
+            ),
+            None,
+        )
+        require(
+            plugin is not None,
+            "repo.xml does not advertise the HAQuadrant server plugin",
+        )
+        plugin_body = check_zip_reference(
+            plugin, repo_url, "Plugin", download_base_url=download_base_url
+        )
+        print(f"PASS server plugin zip sha1 ({len(plugin_body)} bytes)")
 
 
 def is_ok(value):
