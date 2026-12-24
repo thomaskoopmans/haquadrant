@@ -78,6 +78,17 @@ def normalized_base_url(value):
     return value.rstrip("/")
 
 
+def github_latest_repository_url(base_url):
+    """Return the stable LMS URL for a GitHub Releases download base."""
+    match = re.match(
+        r"^(https://github\.com/[^/]+/[^/]+)/releases/download/[^/]+$",
+        base_url.rstrip("/"),
+    )
+    if not match:
+        return None
+    return match.group(1) + "/releases/latest/download/repo.xml"
+
+
 def plugin_metadata(plugin_zip, expected_version):
     try:
         with zipfile.ZipFile(str(plugin_zip)) as archive:
@@ -223,6 +234,9 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
     try:
+        stable_url = github_latest_repository_url(
+            normalized_base_url(args.base_url)
+        )
         plugin_sha, applet_sha = render_repository(args)
     except (RepositoryError, OSError, UnicodeError) as error:
         print("ERROR: %s" % error, file=sys.stderr)
@@ -230,6 +244,8 @@ def main(argv=None):
     print("Wrote %s" % args.output)
     print("Plugin SHA-1: %s" % plugin_sha)
     print("Applet SHA-1: %s" % applet_sha)
+    if stable_url:
+        print("Stable LMS repository URL: %s" % stable_url)
     return 0
 
 

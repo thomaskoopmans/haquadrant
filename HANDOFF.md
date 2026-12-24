@@ -9,10 +9,11 @@ Continue from a Mac checkout of `haquadrant`. GitHub Release 1.2.2 is public and
 - The initial source import is version 1.2.0.
 - The current release is 1.2.2: the Wattson configuration fallback and rotation footer use SqueezePlay localization tokens, with English fallback text unchanged. Its tag points to commit `ddefb94`.
 - Release 1.2.1 fixed the `dirname` import in `Plugin.pm`; `t/02-plugin-load.t` covers that load failure. Its tag points to commit `457af44`.
-- `scripts/build.sh` now builds the legacy flat applet zip, versioned official plugin and applet packages and `dist/repo.xml`. Without `HAQUADRANT_REPO_BASE_URL`, the XML uses the reserved `example.invalid` placeholder and is not publishable.
+- `scripts/build.sh` now builds the legacy flat applet zip, versioned official plugin and applet packages and `dist/repo.xml`. Without `HAQUADRANT_REPO_BASE_URL`, the XML uses the reserved `example.invalid` placeholder and is not publishable. For a GitHub Releases artifact base URL, the renderer also prints the stable LMS repository URL.
 - Creator metadata is `thomaskoopmans`. GitHub Release 1.2.0 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.0`; its tag points to commit `014084c`.
 - GitHub Release 1.2.1 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.1`; repository XML: `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1/repo.xml`.
-- GitHub Release 1.2.2 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.2`; repository XML: `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2/repo.xml`.
+- GitHub Release 1.2.2 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.2`; its immutable release XML is `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2/repo.xml`.
+- The stable LMS repository URL is `https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml`. It currently resolves to Release 1.2.2 and remains the address to use after future version bumps. The versioned artifact base URL is only for ZIP links inside each release's XML.
 - `docs/plugin-best-practices.md` records the primary Lyrion references, practices already present and remaining verification limits.
 - The plugin supports `quadrants`, `clock`, `wattson` and `energy` in one config-driven rotation. Configurations without a type remain `quadrants`.
 - `examples/screens.conf` contains the isolated five-screen test rotation: clock, quadrants, Wattson, Energy and a final quadrant screen with a missing sensor.
@@ -38,6 +39,12 @@ The mock preflight validates the Python script and its expectations only. It doe
 - `lua tests/test_util.lua`: not run; no `lua`, `lua5.1`, `lua5.2`, `lua5.3`, `lua5.4` or `luajit` interpreter is installed (`lua`: command not found).
 - A read-only LMS query reached the user-supplied endpoint and found one connected `fab4` Touch.
 - The automated preflight was attempted with HA helper changes disabled and stopped at HTTP 404 for `/plugins/HAQuadrant/repo.xml`; the repository endpoint is absent on that LMS. No deployment or physical Touch acceptance was performed. `HA_URL` and `HA_TOKEN` were not set. No private network address or player identifier is recorded here.
+
+## Stable repository URL verification — 2026-12-24
+
+- The renderer now derives and prints `https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml` from a GitHub Releases artifact base URL. The XML still contains the versioned plugin and applet ZIP URLs; no runtime plugin or applet source and no version number changed for this URL-only update.
+- `prove -Iserver-plugin t/`: all 83 assertions passed. `python3 tests/test_repository.py`: all 12 tests passed, including stable-URL version independence, versioned artifact links and preflight coverage. Python compilation, `bash -n scripts/build.sh` and the local build passed; the build printed the stable URL.
+- A read-only preflight against the public stable URL passed the repository XML, fab4 target and SHA-1 checks for both the applet and server plugin. This verified GitHub redirects and downloads, not the LMS repository refresh itself. No LMS or Touch changes were performed and no new release was created.
 
 ## Best-practices 1.2.2 release verification — 2026-12-24
 
@@ -66,6 +73,7 @@ The mock preflight validates the Python script and its expectations only. It doe
 - The Lua tests were not executed because no Lua interpreter or Lua parser was available.
 - Release 1.2.2 has not been loaded into LMS; the 1.2.1 load fix has not been confirmed in the real LMS either. Supervisor authentication, asynchronous LMS callbacks and the applet installer were not exercised end to end.
 - The public GitHub artifacts were downloaded and verified, but the Lyrion server-plugin installer and Touch applet installer have not been exercised end to end.
+- The stable latest repository URL passed the standalone download preflight, but LMS's own repository refresh after a subsequent version bump has not been tested on the real server.
 - No physical Touch test was run. Rendering, font fitting, rotation, tap handling, restart recovery and readability at 2 meters still require acceptance on the device.
 - The REUK Wattson page blocked automated access. Wattson is an approximation based on available search results and CNET, not a verified reproduction of the original device.
 
@@ -86,7 +94,7 @@ See `README.md` for the full configuration contract and `AGENTS.md` for change c
 ## Next actions
 
 1. After subsequent changes, run the local commands in `README.md` and keep `AGENTS.md` and this handoff synchronized.
-2. After separate explicit authorization, replace the previous repository URL with `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2/repo.xml` under LMS `Settings > Manage Plugins > Additional Repositories` and install the server plugin. The 1.2.0 and 1.2.1 URLs continue to point to those older releases.
+2. After separate explicit authorization, set LMS `Settings > Manage Plugins > Additional Repositories` once to `https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml` and install the server plugin. After future version bumps, refresh the existing repository/check for updates instead of changing the address. Versioned URLs remain available for historical releases.
 3. Install the applet on the Touch and configure `examples/screens.conf` with the helpers from `tests/ha/test_helpers.yaml`.
 4. Execute the automated preflight with `HAQUADRANT_REPO_URL` and `HAQUADRANT_REQUIRE_PLUGIN=1`.
 5. Perform the visual acceptance matrix in `README.md` and record actual results and remaining limitations here or in a repository issue. Do not mark Touch acceptance as passed until it has physically run.

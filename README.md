@@ -65,11 +65,19 @@ The build creates:
 
 The applet zip must remain flat: all four files at archive root and no directory entries. `scripts/build.sh` and the renderer check this because directory entries can hang the SqueezePlay applet installer.
 
-Without configuration, `dist/repo.xml` uses the reserved `https://example.invalid/haquadrant` placeholder and is deliberately not publishable. For the selected GitHub Releases route, use a tag that matches the plugin version:
+Without configuration, `dist/repo.xml` uses the reserved `https://example.invalid/haquadrant` placeholder and is deliberately not publishable. For the selected GitHub Releases route, use a tag that matches the plugin version for the **artifact** base URL:
 
 ```bash
 HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2" bash scripts/build.sh
 ```
+
+For this GitHub base URL the build also prints the stable LMS repository URL:
+
+```text
+https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml
+```
+
+Use that `releases/latest/download/repo.xml` address in LMS, not the versioned artifact base URL. Every release must include `repo.xml` and both versioned ZIPs. GitHub redirects the stable address to the newest release's XML, while the XML keeps immutable, versioned ZIP URLs. Therefore a version bump does not require a new LMS repository entry. Keep the version in the ZIP filenames: the Lyrion repository guide warns that unversioned archive names can reuse cached downloads and break upgrades.
 
 Upload `repo.xml` and both versioned zips as assets on that release. The GitHub repository must be public because LMS downloads without GitHub credentials. The verified creator is `thomaskoopmans`. The build only writes local files; it does not publish artifacts, add a repository to LMS or install software.
 
@@ -150,9 +158,9 @@ The virtual `virtual.cheap_countdown` cell reads `raw_today` and `raw_tomorrow` 
 
 The preferred route is the official Lyrion extension repository. The build script only creates local artifacts; it does not publish them or change LMS.
 
-1. Set `HAQUADRANT_REPO_BASE_URL` to the GitHub Release download URL whose tag matches the plugin version, then run `bash scripts/build.sh`.
+1. Set `HAQUADRANT_REPO_BASE_URL` to the versioned GitHub Release **artifact** URL whose tag matches the plugin version, then run `bash scripts/build.sh`. This variable is for the ZIP links inside the XML, not for the LMS repository setting.
 2. After explicit authorization and owner verification, create the matching tag and GitHub Release. Upload `dist/repo.xml`, `dist/HAQuadrant-Plugin-<version>.zip` and `dist/HAQuadrant-Applet-<version>.zip` as release assets. Make the repository public before expecting LMS to download them; do not upload a placeholder build.
-3. In LMS, open `Settings > Manage Plugins > Additional Repositories`, enter `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2/repo.xml` and click Apply. Verify that you trust `thomaskoopmans` before allowing downloads.
+3. In LMS, open `Settings > Manage Plugins > Additional Repositories`, enter `https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml` once and click Apply. Verify that you trust `thomaskoopmans` before allowing downloads. After later releases, refresh the existing repository/check for updates; do not replace the address with a versioned URL.
 4. Install the HAQuadrant server plugin from `Manage Plugins` and restart LMS if prompted.
 5. In LMS, open Settings, Plugins, HAQuadrant Screensaver. Configure the HA connection, rotation and screen configuration, then save.
 6. On the Touch, open Settings, Advanced, Applet Installer. Select HA Quadrant and install it; restart the Touch if prompted.
@@ -182,7 +190,7 @@ python3 tests/touch/preflight.py
 To validate a hosted official repository instead of the legacy on-LMS endpoint, also run:
 
 ```bash
-export HAQUADRANT_REPO_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2/repo.xml"
+export HAQUADRANT_REPO_URL="https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml"
 export HAQUADRANT_REQUIRE_PLUGIN=1
 python3 tests/touch/preflight.py
 ```
@@ -198,6 +206,7 @@ The preflight checks the repository XML, fab4 target, zip sha1, connected Touch,
 - [Home Assistant REST API](https://developers.home-assistant.io/docs/api/rest/)
 - [Lyrion JSON-RPC documentation](https://lyrion.org/reference/cli/using-the-cli/)
 - [Lyrion repository file reference](https://lyrion.org/reference/repository-dev/)
+- [GitHub: linking to the latest release asset](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases), used for the stable repository URL
 - [HAQuadrant plugin best-practices review](docs/plugin-best-practices.md), with primary Lyrion development, packaging and localization references
 - [Lyrion applet installer instructions](https://lyrion.org/reference/installing-applets/)
 - [SqueezePlay applet documentation](https://wiki.lyrion.org/index.php/SqueezePlay_Applets.html), legacy read-only reference

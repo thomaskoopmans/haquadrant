@@ -153,6 +153,25 @@ class RepositoryTest(unittest.TestCase):
                 "https://example.test/repository/" + plugin_path.name,
             )
 
+    def test_github_latest_repository_url_is_version_independent(self):
+        expected = (
+            "https://github.com/example/haquadrant/"
+            "releases/latest/download/repo.xml"
+        )
+        for version in ("1.2.2", "1.2.3", "2.0.0"):
+            base_url = (
+                "https://github.com/example/haquadrant/"
+                "releases/download/" + version
+            )
+            self.assertEqual(
+                renderer.github_latest_repository_url(base_url), expected
+            )
+        self.assertIsNone(
+            renderer.github_latest_repository_url(
+                "https://example.test/releases/download/1.2.2"
+            )
+        )
+
     def test_non_flat_applet_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -219,10 +238,15 @@ class RepositoryTest(unittest.TestCase):
                         "AppletDist", "__pycache__", "*.pyc"
                     ),
                 )
-            environment = os.environ.copy()
-            environment["HAQUADRANT_REPO_BASE_URL"] = (
-                "https://example.test/haquadrant"
+            version = ET.parse(
+                str(checkout / "server-plugin" / "HAQuadrant" / "install.xml")
+            ).getroot().findtext("version")
+            artifact_base_url = (
+                "https://github.com/example/haquadrant/releases/download/"
+                + version
             )
+            environment = os.environ.copy()
+            environment["HAQUADRANT_REPO_BASE_URL"] = artifact_base_url
             result = subprocess.run(
                 ["bash", "scripts/build.sh"],
                 cwd=str(checkout),
@@ -235,11 +259,14 @@ class RepositoryTest(unittest.TestCase):
             self.assertEqual(
                 result.returncode, 0, result.stdout + result.stderr
             )
+            self.assertIn(
+                "Stable LMS repository URL: "
+                "https://github.com/example/haquadrant/"
+                "releases/latest/download/repo.xml",
+                result.stdout,
+            )
 
             dist = checkout / "dist"
-            version = ET.parse(
-                str(checkout / "server-plugin" / "HAQuadrant" / "install.xml")
-            ).getroot().findtext("version")
             legacy_applet = dist / "HAQuadrant.zip"
             versioned_applet = dist / ("HAQuadrant-Applet-%s.zip" % version)
             plugin_path = dist / ("HAQuadrant-Plugin-%s.zip" % version)
@@ -265,6 +292,10 @@ class RepositoryTest(unittest.TestCase):
             ):
                 element = root.find("./%s/%s" % (section, tag))
                 self.assertIsNotNone(element)
+                self.assertEqual(
+                    element.findtext("url"),
+                    artifact_base_url + "/" + artifact.name,
+                )
                 self.assertEqual(
                     element.findtext("sha"),
                     hashlib.sha1(artifact.read_bytes()).hexdigest(),
@@ -335,13 +366,18 @@ class RepositoryTest(unittest.TestCase):
             preflight.check_repository()
         self.assertEqual(request.call_count, 2)
 
-    def test_preflight_checks_official_plugin_and_applet(self):
+    def test_preflight_checks_stable_repository_with_versioned_packages(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             plugin_path, applet_path = self.make_packages(directory)
             repo_path = directory / "repo.xml"
-            base_url = "https://example.test/repository"
-            repo_url = base_url + "/repo.xml"
+            base_url = (
+                "https://github.com/example/haquadrant/releases/download/1.2.0"
+            )
+            repo_url = (
+                "https://github.com/example/haquadrant/"
+                "releases/latest/download/repo.xml"
+            )
             self.assertEqual(
                 self.render(plugin_path, applet_path, repo_path, base_url), 0
             )

@@ -5,7 +5,8 @@
 - [Lyrion: Music Service Plugin Implementation Guide](https://lyrion.org/reference/music-service-plugin/) — module layout, asynchronous server requests versus synchronous scanner/importer requests, caching, rate limits and localization.
 - [LMS `DEVELOPERS.md`](https://raw.githubusercontent.com/LMS-Community/slimserver/HEAD/DEVELOPERS.md) — HTTP methods and asynchronous request options.
 - [`Slim/Networking/SimpleAsyncHTTP.pm`](https://raw.githubusercontent.com/LMS-Community/slimserver/HEAD/Slim/Networking/SimpleAsyncHTTP.pm) — non-blocking HTTP, callbacks, caching, timeouts and TLS options. LMS is single-threaded, so a blocking request can stall the server.
-- [Lyrion: Repository File Reference](https://lyrion.org/reference/repository-dev/) — versioned ZIP filenames, SHA-1 values and repository XML.
+- [Lyrion: Repository File Reference](https://lyrion.org/reference/repository-dev/) — versioned ZIP filenames, SHA-1 values and repository XML. It warns that unversioned archive names can reuse cached downloads and break upgrades.
+- [GitHub: Linking to releases](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) — `/releases/latest/download/asset-name` provides a stable link to an asset on the latest release.
 - [Lyrion: Adding translations](https://lyrion.org/contributing/adding-translations/) — tab-separated `strings.txt` entries and an English fallback for every token.
 - [Lyrion: SqueezePlay applet development](https://lyrion.org/reference/squeezeplay-applet/) and the [`SetupSqueezeboxApplet.lua` example](https://raw.githubusercontent.com/LMS-Community/slimserver/HEAD/SetupSqueezeboxApplet.lua) — applet text uses `self:string("TOKEN")`, with optional formatting arguments.
 - [LMS development containers](https://raw.githubusercontent.com/LMS-Community/slimserver/HEAD/DEVCONTAINERS.md) — a reproducible LMS development environment when local module shims are not enough.
@@ -19,6 +20,18 @@ The music-service guide also contains scanner and importer advice. HAQuadrant is
 - Server diagnostics use the `plugin.haquadrant` logging category.
 - `install.xml`, `strings.txt`, versioned plugin packages, a flat applet ZIP and SHA-1 repository metadata are generated and checked by the repository tests.
 - `t/02-plugin-load.t` loads the real `Plugin.pm` with minimal LMS shims. This catches import and initialization errors that a standalone syntax check cannot reliably check without LMS installed.
+
+## Stable repository URL
+
+LMS uses this project repository address once:
+
+```text
+https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml
+```
+
+The versioned `HAQUADRANT_REPO_BASE_URL` used during a build is only the base for the ZIP links inside that release's XML. The renderer prints the stable LMS URL when it recognizes a GitHub Releases base URL. Each new release must still upload `repo.xml` and both versioned ZIPs. The stable URL then selects the new XML without changing the LMS repository setting, while the XML continues to reference immutable versioned ZIP filenames and their SHA-1 values.
+
+Do not replace the ZIP filenames or their URLs with unversioned `latest` downloads: that would conflict with Lyrion's cache warning. The stable URL is for the repository XML only. `tests/test_repository.py` covers version-independent stable URL generation, versioned artifact links and preflight reading through the stable repository address.
 
 ## Localization change in 1.2.2
 
@@ -37,7 +50,7 @@ The Wattson configuration fallback and the screen-rotation footer no longer cont
 
 ## Remaining verification
 
-- Load the release in the real LMS and verify Supervisor authentication and asynchronous callbacks.
+- Load the release in the real LMS, refresh the stable `releases/latest/download/repo.xml` repository after a subsequent release and verify Supervisor authentication and asynchronous callbacks.
 - Install the applet on the Touch and run the visual and interaction acceptance matrix.
 - Review non-English translations and their physical fit.
 - Run `tests/test_util.lua` in an environment with a Lua interpreter; none is installed in the current development environment.
