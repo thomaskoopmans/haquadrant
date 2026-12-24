@@ -351,7 +351,7 @@ end
 
 function _drawWattson(self, surf, cell, w, bodyH)
     if type(cell) ~= "table" then
-        self:_drawFitted(surf, "Wattson: configure a power sensor",
+        self:_drawFitted(surf, self:string("HA_QUADRANT_WATTSUN_CONFIG"),
             Util.defaultColor("energyLabel"),
             { x = 12, y = 80, w = w - 24, h = 60 }, FONT_BOLD, 28, 20)
         return
@@ -512,7 +512,7 @@ function _drawOnScreen(self, surf)
         local now = Framework:getTicks()
         local elapsed = now - (self.lastSwitchMs or now)
         local remaining = Util.remainingSeconds(self.rotation, elapsed)
-        footer = string.format("%d/%d  next in %ds", self.screenIndex, count, remaining)
+        footer = self:string("HA_QUADRANT_NEXT_IN", self.screenIndex, count, remaining)
     end
     self:_drawFitted(surf, footer, Util.defaultColor("energyLabel"),
         { x = 0, y = bodyH, w = w, h = FOOTER_H }, FONT_REG, 18, 12)

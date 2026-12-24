@@ -1,2 +1,8 @@
 HA_QUADRANT
 	EN	HA Quadrant
+
+HA_QUADRANT_WATTSUN_CONFIG
+	EN	Wattson: configure a power sensor
+
+HA_QUADRANT_NEXT_IN
+	EN	%d/%d  next in %ds

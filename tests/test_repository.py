@@ -7,6 +7,7 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -368,6 +369,44 @@ class RepositoryTest(unittest.TestCase):
             ) as request, contextlib.redirect_stdout(io.StringIO()):
                 preflight.check_repository()
             self.assertEqual(request.call_count, 3)
+
+    def test_applet_localization_tokens_are_defined(self):
+        strings = {}
+        token = None
+        strings_path = ROOT / "radio-applet" / "HAQuadrant" / "strings.txt"
+        for line in strings_path.read_text(encoding="utf-8").splitlines():
+            if not line:
+                continue
+            if not line.startswith("\t"):
+                token = line
+            elif line.startswith("\tEN\t"):
+                strings[token] = line.split("\t", 2)[2]
+
+        self.assertEqual(strings.get("HA_QUADRANT"), "HA Quadrant")
+        self.assertEqual(
+            strings.get("HA_QUADRANT_WATTSUN_CONFIG"),
+            "Wattson: configure a power sensor",
+        )
+        self.assertEqual(
+            strings.get("HA_QUADRANT_NEXT_IN"), "%d/%d  next in %ds"
+        )
+
+        applet_path = ROOT / "radio-applet" / "HAQuadrant" / "HAQuadrantApplet.lua"
+        meta_path = ROOT / "radio-applet" / "HAQuadrant" / "HAQuadrantMeta.lua"
+        applet = applet_path.read_text(encoding="utf-8")
+        meta = meta_path.read_text(encoding="utf-8")
+        for source in (applet, meta):
+            for used_token in re.findall(
+                r'(?:self|meta):string\("([A-Z0-9_]+)"', source
+            ):
+                self.assertIn(used_token, strings)
+
+        self.assertIn(
+            'self:string("HA_QUADRANT_NEXT_IN", self.screenIndex, count, remaining)',
+            applet,
+        )
+        self.assertNotIn('"Wattson: configure a power sensor"', applet)
+        self.assertNotIn('string.format("%d/%d  next in %ds"', applet)
 
 
 if __name__ == "__main__":

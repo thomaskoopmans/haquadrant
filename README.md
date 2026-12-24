@@ -2,7 +2,7 @@
 
 HAQuadrant is an LMS server plugin plus a SqueezePlay applet for the Squeezebox Touch (fab4, 480x272). It rotates configurable screens and reads live values from Home Assistant.
 
-Version 1.2.1 provides four screen types:
+Version 1.2.2 provides four screen types:
 
 1. `quadrants`: four values with optional green, orange and red thresholds. This remains the default for existing configurations.
 2. `clock`: a 24-hour clock without seconds and with a configurable price-colored background.
@@ -16,6 +16,7 @@ Wattson and Energy use large, high-contrast text for reading at approximately 2 
 ```text
 AGENTS.md                         Instructions for coding agents
 HANDOFF.md                        Current state and next actions
+docs/plugin-best-practices.md      Primary Lyrion guidance and project review
 server-plugin/HAQuadrant/         LMS plugin, settings and metadata
 radio-applet/HAQuadrant/          SqueezePlay Lua applet and pure helpers
 scripts/build.sh                  Builds legacy and official Lyrion artifacts
@@ -53,6 +54,8 @@ python3 tests/test_repository.py
 bash scripts/build.sh
 ```
 
+The repository tests also check that applet localization tokens have English definitions in `strings.txt`. See `docs/plugin-best-practices.md` for the primary Lyrion references, the practices already implemented and the remaining real-device acceptance limits.
+
 The build creates:
 
 - `dist/HAQuadrant.zip`: the legacy flat applet zip, also copied to `server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip`.
@@ -65,7 +68,7 @@ The applet zip must remain flat: all four files at archive root and no directory
 Without configuration, `dist/repo.xml` uses the reserved `https://example.invalid/haquadrant` placeholder and is deliberately not publishable. For the selected GitHub Releases route, use a tag that matches the plugin version:
 
 ```bash
-HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1" bash scripts/build.sh
+HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2" bash scripts/build.sh
 ```
 
 Upload `repo.xml` and both versioned zips as assets on that release. The GitHub repository must be public because LMS downloads without GitHub credentials. The verified creator is `thomaskoopmans`. The build only writes local files; it does not publish artifacts, add a repository to LMS or install software.
@@ -149,7 +152,7 @@ The preferred route is the official Lyrion extension repository. The build scrip
 
 1. Set `HAQUADRANT_REPO_BASE_URL` to the GitHub Release download URL whose tag matches the plugin version, then run `bash scripts/build.sh`.
 2. After explicit authorization and owner verification, create the matching tag and GitHub Release. Upload `dist/repo.xml`, `dist/HAQuadrant-Plugin-<version>.zip` and `dist/HAQuadrant-Applet-<version>.zip` as release assets. Make the repository public before expecting LMS to download them; do not upload a placeholder build.
-3. In LMS, open `Settings > Manage Plugins > Additional Repositories`, enter `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1/repo.xml` and click Apply. Verify that you trust `thomaskoopmans` before allowing downloads.
+3. In LMS, open `Settings > Manage Plugins > Additional Repositories`, enter `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2/repo.xml` and click Apply. Verify that you trust `thomaskoopmans` before allowing downloads.
 4. Install the HAQuadrant server plugin from `Manage Plugins` and restart LMS if prompted.
 5. In LMS, open Settings, Plugins, HAQuadrant Screensaver. Configure the HA connection, rotation and screen configuration, then save.
 6. On the Touch, open Settings, Advanced, Applet Installer. Select HA Quadrant and install it; restart the Touch if prompted.
@@ -179,7 +182,7 @@ python3 tests/touch/preflight.py
 To validate a hosted official repository instead of the legacy on-LMS endpoint, also run:
 
 ```bash
-export HAQUADRANT_REPO_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1/repo.xml"
+export HAQUADRANT_REPO_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2/repo.xml"
 export HAQUADRANT_REQUIRE_PLUGIN=1
 python3 tests/touch/preflight.py
 ```
@@ -195,6 +198,7 @@ The preflight checks the repository XML, fab4 target, zip sha1, connected Touch,
 - [Home Assistant REST API](https://developers.home-assistant.io/docs/api/rest/)
 - [Lyrion JSON-RPC documentation](https://lyrion.org/reference/cli/using-the-cli/)
 - [Lyrion repository file reference](https://lyrion.org/reference/repository-dev/)
+- [HAQuadrant plugin best-practices review](docs/plugin-best-practices.md), with primary Lyrion development, packaging and localization references
 - [Lyrion applet installer instructions](https://lyrion.org/reference/installing-applets/)
 - [SqueezePlay applet documentation](https://wiki.lyrion.org/index.php/SqueezePlay_Applets.html), legacy read-only reference
 - [Nornode lms-ha-screensaver](https://github.com/Nornode/lms-ha-screensaver), MIT-licensed reference for dispatch, async fetch, Supervisor auth and installer patterns

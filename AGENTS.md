@@ -46,7 +46,8 @@ Read `README.md` for the user-facing configuration and deployment contract. Read
 - `t/01-util.t` covers parsing, threshold colors, Wattson bands, value formatting, HA configuration and countdown calculations.
 - `t/02-plugin-load.t` loads the real `Plugin.pm` with minimal LMS shims and covers load-time imports and the applet path.
 - `tests/test_util.lua` covers pure colors, screen geometry, Wattson segments, Energy layout and text helpers.
-- `tests/test_repository.py` covers official repository XML, package layout, SHA-1 values and legacy/official preflight XML reading.
+- `tests/test_repository.py` covers official repository XML, package layout, SHA-1 values, legacy/official preflight XML reading and applet localization-token coverage.
+- `docs/plugin-best-practices.md` records the primary Lyrion references, practices already present and remaining real-device verification.
 - `tests/touch/preflight.py` checks the real LMS JSON-RPC contract when pointed at a real LMS. A mock server validates the script only; it does not execute the Perl plugin or Lua renderer.
 - Use LMS logging category `plugin.haquadrant` for server-side failures. Separate fetch/authentication failures from applet rendering failures before changing code.
 - After applet changes, rebuild all repository artifacts. After an authorized repository update, restart LMS and reinstall the applet on the Touch so the sha1 matches.

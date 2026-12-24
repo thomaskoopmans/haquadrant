@@ -2,7 +2,7 @@
 <extension>
   <name>PLUGIN_HAQUADRANT</name>
   <module>Plugins::HAQuadrant::Plugin</module>
-  <version>1.2.1</version>
+  <version>1.2.2</version>
   <description>PLUGIN_HAQUADRANT_DESC</description>
   <creator>thomaskoopmans</creator>
   <defaultState>enabled</defaultState>
