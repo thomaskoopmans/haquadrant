@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<extension>
+  <name>PLUGIN_HAQUADRANT</name>
+  <module>Plugins::HAQuadrant::Plugin</module>
+  <version>1.2.0</version>
+  <description>PLUGIN_HAQUADRANT_DESC</description>
+  <creator>Piet Snot</creator>
+  <defaultState>enabled</defaultState>
+  <optionsURL>plugins/HAQuadrant/settings/basic.html</optionsURL>
+  <type>2</type>
+  <targetApplication>
+    <id>SlimServer</id>
+    <minVersion>8.0</minVersion>
+    <maxVersion>*</maxVersion>
+  </targetApplication>
+</extension>

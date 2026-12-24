@@ -1,0 +1,165 @@
+# HAQuadrant
+
+HAQuadrant is an LMS server plugin plus a SqueezePlay applet for the Squeezebox Touch (fab4, 480x272). It rotates configurable screens and reads live values from Home Assistant.
+
+Version 1.2.0 provides four screen types:
+
+1. `quadrants`: four values with optional green, orange and red thresholds. This remains the default for existing configurations.
+2. `clock`: a 24-hour clock without seconds and with a configurable price-colored background.
+3. `wattson`: one large power value, a five-segment gauge and a blue-to-red color scale.
+4. `energy`: a photo-inspired dashboard with local time, temperature, two large primary values and a balance line.
+
+Wattson and Energy use large, high-contrast text for reading at approximately 2 meters.
+
+## Repository layout
+
+```text
+AGENTS.md                         Instructions for coding agents
+HANDOFF.md                        Current state and next actions
+server-plugin/HAQuadrant/         LMS plugin, settings and metadata
+radio-applet/HAQuadrant/          SqueezePlay Lua applet and pure helpers
+scripts/build.sh                  Builds the flat applet zip
+t/01-util.t                       Perl tests for parsing, colors and countdown logic
+tests/test_util.lua               Lua tests for pure layout and color helpers
+tests/ha/test_helpers.yaml        Isolated Home Assistant test helpers
+tests/touch/preflight.py          LMS/Touch JSON-RPC preflight
+examples/screens.conf             Five-screen isolated test configuration
+```
+
+`server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip` and `dist/` are generated build outputs. Do not edit them directly.
+
+## Prerequisites
+
+- LMS 8.0 or newer for the server plugin.
+- A Squeezebox Touch or another compatible SqueezePlay player for the applet.
+- Home Assistant for live sensor states.
+- Perl with `Test::More` and `Time::Local` for the Perl tests.
+- A Lua interpreter compatible with the applet's Lua 5.1-era syntax for the pure helper tests.
+- Python 3 for the preflight script. It uses only the standard library.
+- `zip`, `unzip` and `shasum` or `sha1sum` for the build.
+
+## Build and local checks
+
+Run from the repository root:
+
+```bash
+prove -Iserver-plugin t/
+lua tests/test_util.lua
+python3 -m py_compile tests/touch/preflight.py
+bash scripts/build.sh
+```
+
+The build creates `dist/HAQuadrant.zip` and copies it to `server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip`.
+
+The applet zip must remain flat: all four files at archive root and no directory entries. `scripts/build.sh` checks this because directory entries can hang the SqueezePlay applet installer.
+
+## Configuration
+
+Put each screen type on its own line and separate screens with `---`. Existing configurations without a type remain `quadrants`.
+
+```text
+clock
+---
+quadrants
+sensor.current_percentage_in_electricity_price_range | Price now | % | 0
+virtual.cheap_countdown | Cheap power | min | 0
+---
+wattson
+sensor.home_power | Verbruik | W | 0 | 300 | 3000
+---
+energy
+sensor.electricity_cost_today | Stroom | EUR | 2
+sensor.gas_cost_today | Gas | EUR | 2
+sensor.meter_balance | Saldo | EUR | 2
+sensor.outdoor_temperature | Buiten | C | 1
+```
+
+The entity IDs are examples. Replace them with entities from your own Home Assistant installation.
+
+Each cell uses this pipe-separated format:
+
+```text
+entity | label | unit | decimals | low | high
+```
+
+- `entity`: a Home Assistant entity ID or `virtual.cheap_countdown`.
+- `label`: short text above the value.
+- `unit`: text below the value. If empty, the sensor unit is used.
+- `decimals`: digits after the decimal point; the default is 1.
+- `low` and `high`: optional thresholds. Quadrants use low-is-cheap green/orange/red colors. Wattson uses them for its blue-to-red scale. Energy ignores them for its fixed accent colors.
+- Quadrants and Energy accept at most four cells. Wattson accepts up to one power cell. Extra cells are ignored.
+
+### Wattson
+
+Wattson defaults to thresholds 300 and 3000 in the power sensor's unit. Use W thresholds for a W sensor or kW thresholds for a kW sensor.
+
+| Value | Color | Band |
+| --- | --- | --- |
+| At or below low | blue | 0 |
+| Lower intermediate range | cyan | 1 |
+| Middle range | purple | 2 |
+| Upper intermediate range | magenta | 3 |
+| At or above high | red | 4 |
+
+The value starts at 112 point and shrinks no further than 64 point. The five gauge segments are 22 pixels high. This is one numeric-plus-color mode, not a reproduction of the original device's separate numbers-only, colors-only and low-power submodes.
+
+The requested REUK page blocked automated access during authoring. The color sequence is therefore an approximation based on available search results and the CNET review, not a verified copy of the original device.
+
+### Energy
+
+Energy uses four positional cells:
+
+1. Left primary tile, normally electricity today.
+2. Right primary tile, normally gas today.
+3. Balance line.
+4. Temperature in the top-right corner. The top-left clock comes from the Touch.
+
+The primary tiles are not hard-coded to a domain, so a solar-production helper can be used in either position. Primary values start at 64 point and shrink no further than 36 point.
+
+For photo-like euro values, use daily cost and balance helpers. The applet reads current states through the Home Assistant REST API. It does not scrape calculated frontend cards and does not read the Energy dashboard's WebSocket data.
+
+## Home Assistant authentication
+
+When LMS runs as a Home Assistant OS add-on, leave HA URL and token empty. The plugin reads `SUPERVISOR_TOKEN` and calls `http://supervisor/core/api/states/...` automatically. The settings page should show `Active mode: supervisor`.
+
+A custom HA URL and long-lived token are only needed when LMS runs outside Home Assistant or when a custom URL is explicitly configured. Never commit a real token.
+
+The virtual `virtual.cheap_countdown` cell reads `raw_today` and `raw_tomorrow` from the configured forecast entity and calculates the next cheap-power transition inside the LMS plugin.
+
+## Install on LMS and Touch
+
+1. Run `bash scripts/build.sh` on the development machine.
+2. Copy the complete `server-plugin/HAQuadrant` folder, including the generated `AppletDist` folder, into the LMS `Plugins` directory of the Home Assistant add-on.
+3. Restart the LMS add-on.
+4. In LMS, open Settings, Plugins, HAQuadrant Screensaver. Configure the HA connection, rotation and screen configuration, then save.
+5. On the Touch, open Settings, Advanced, Applet Installer. Select HAQuadrant or add `http://<lms-ip>:9000/plugins/HAQuadrant/repo.xml`.
+6. Select HA Quadrant under Settings, Screensaver.
+
+Values refresh every 60 seconds. Clocks update every second. Tap exits the screensaver.
+
+## Touch preflight and acceptance
+
+`examples/screens.conf` defines five isolated test screens: clock, quadrants, Wattson, Energy and a final quadrant screen with a deliberately missing sensor. Create the four Number helpers from `tests/ha/test_helpers.yaml` first. Do not create `input_number.haquadrant_test_missing`.
+
+Set the LMS rotation to 5 seconds, use `input_number.haquadrant_test_level` as the clock background sensor, and use thresholds 30 and 70. Then run:
+
+```bash
+export LMS_URL="http://<lms-ip>:9000"
+# Optional when multiple Touch players are connected:
+export TOUCH_MAC="<touch-mac>"
+python3 tests/touch/preflight.py
+```
+
+For automated helper and color changes, also set `HA_URL` and `HA_TOKEN` for the dedicated test helpers only. The script restores Level and Value to 50 and Power to 1000 afterwards.
+
+The preflight checks the repository XML, fab4 target, zip sha1, connected Touch, five screen types, Wattson color/band data, Energy role order and the missing-sensor fallback. It does not replace visual acceptance on the physical Touch. Check the Wattson color boundaries, Energy top bar and tiles, rotation, tap behavior, restart recovery and readability at 2 meters.
+
+## References
+
+- [Home Assistant Energy documentation](https://www.home-assistant.io/docs/energy/)
+- [Home Assistant grid sensor instructions](https://www.home-assistant.io/docs/energy/electricity-grid/)
+- [Home Assistant REST API](https://developers.home-assistant.io/docs/api/rest/)
+- [Lyrion JSON-RPC documentation](https://lyrion.org/reference/cli/using-the-cli/)
+- [SqueezePlay applet documentation](https://wiki.lyrion.org/index.php/SqueezePlay_Applets.html), legacy read-only reference
+- [Nornode lms-ha-screensaver](https://github.com/Nornode/lms-ha-screensaver), MIT-licensed reference for dispatch, async fetch, Supervisor auth and installer patterns
+- [REUK Wattson description](http://www.reuk.co.uk/wordpress/shopping/wattson-energy-meter/) and [CNET Wattson review](https://www.cnet.com/culture/hands-on-with-the-wattson-wireless-power-monitor/), with the access limitation described above

@@ -1,0 +1,33 @@
+input_number:
+  haquadrant_test_level:
+    name: HAQuadrant test level
+    min: 0
+    max: 100
+    initial: 50
+    step: 1
+    mode: slider
+    unit_of_measurement: "%"
+  haquadrant_test_value:
+    name: HAQuadrant test value
+    min: 0
+    max: 100
+    initial: 50
+    step: 1
+    mode: slider
+    unit_of_measurement: "%"
+  haquadrant_test_power:
+    name: HAQuadrant test power
+    min: 0
+    max: 3000
+    initial: 1000
+    step: 50
+    mode: slider
+    unit_of_measurement: "W"
+  haquadrant_test_temperature:
+    name: HAQuadrant test temperature
+    min: -20
+    max: 50
+    initial: 21.5
+    step: 0.5
+    mode: slider
+    unit_of_measurement: "C"

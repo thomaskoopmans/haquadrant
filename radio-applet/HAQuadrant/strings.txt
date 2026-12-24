@@ -1,0 +1,2 @@
+HA_QUADRANT
+	EN	HA Quadrant

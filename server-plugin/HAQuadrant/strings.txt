@@ -1,0 +1,5 @@
+PLUGIN_HAQUADRANT
+	EN	HA Quadrant Screensaver
+
+PLUGIN_HAQUADRANT_DESC
+	EN	Quadrants, clock, Wattson power colors and a large Home Assistant energy dashboard for reading at two meters.

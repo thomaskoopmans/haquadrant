@@ -1,0 +1,47 @@
+[% PROCESS settings/header.html %]
+
+[% WRAPPER settingSection %]
+  [% WRAPPER settingGroup title="Home Assistant connection" desc="Leave URL and token empty when LMS runs as a Home Assistant OS add-on. The Supervisor token is then used automatically." %]
+    <p>Active mode: [% ha_mode | html %]</p>
+    <label for="pref_ha_url">Custom HA URL (optional)</label><br/>
+    <input type="text" class="stdedit" name="pref_ha_url" id="pref_ha_url" value="[% prefs.ha_url | html %]" size="50" placeholder="http://homeassistant.local:8123" />
+    <br/>
+    <label for="pref_ha_token">Custom long-lived token (optional)</label><br/>
+    <input type="password" class="stdedit" name="pref_ha_token" id="pref_ha_token" value="[% prefs.ha_token | html %]" size="50" autocomplete="off" />
+  [% END %]
+[% END %]
+
+[% WRAPPER settingSection %]
+  [% WRAPPER settingGroup title="Screens" desc="Rotation is the number of seconds per screen, 3 to 300. The forecast entity feeds virtual.cheap_countdown." %]
+    <label for="pref_rotation_seconds">Seconds per screen</label>
+    <input type="text" class="stdedit" name="pref_rotation_seconds" id="pref_rotation_seconds" value="[% prefs.rotation_seconds | html %]" size="6" />
+    <br/>
+    <label for="pref_forecast_entity">Forecast entity</label>
+    <input type="text" class="stdedit" name="pref_forecast_entity" id="pref_forecast_entity" value="[% prefs.forecast_entity | html %]" size="64" />
+  [% END %]
+[% END %]
+
+[% WRAPPER settingSection %]
+  [% WRAPPER settingGroup title="Clock screen background" desc="The sensor must run from 0 to 100: 0 is fully expensive and 100 is very cheap. Red at or below the red threshold, green at or above the green threshold, orange in between. Leave the entity empty for a dark background." %]
+    <label for="pref_clock_background_entity">Background sensor</label>
+    <input type="text" class="stdedit" name="pref_clock_background_entity" id="pref_clock_background_entity" value="[% prefs.clock_background_entity | html %]" size="64" />
+    <br/>
+    <label for="pref_clock_red_max">Red at or below (0-100)</label>
+    <input type="text" class="stdedit" name="pref_clock_red_max" id="pref_clock_red_max" value="[% prefs.clock_red_max | html %]" size="6" />
+    <br/>
+    <label for="pref_clock_green_min">Green at or above (0-100)</label>
+    <input type="text" class="stdedit" name="pref_clock_green_min" id="pref_clock_green_min" value="[% prefs.clock_green_min | html %]" size="6" />
+  [% END %]
+[% END %]
+
+[% WRAPPER settingSection %]
+  [% WRAPPER settingGroup title="Screen configuration" desc="Four types: quadrants (default), clock, wattson and energy. Put a type on its own line and use --- between screens. Cells: entity | label | unit | decimals | low | high. Wattson takes 1 power cell. Energy takes 4 cells in this order: left primary, right primary, balance, temperature. Large high-contrast layouts are optimized for 2-meter reading." %]
+    <textarea class="stdedit" name="pref_screens_config" id="pref_screens_config" rows="20" cols="90">[% prefs.screens_config | html %]</textarea>
+  [% END %]
+[% END %]
+
+[% WRAPPER settingSection %]
+  [% WRAPPER settingGroup title="Applet installer" desc="Select HAQuadrant in Applet Installer on the Squeezebox, or add this repository URL." %]
+    <p>[% local_repo_url | html %]</p>
+  [% END %]
+[% END %]
