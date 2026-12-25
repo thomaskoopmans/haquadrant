@@ -2,7 +2,7 @@
 
 HAQuadrant is an LMS server plugin plus a SqueezePlay applet for the Squeezebox Touch (fab4, 480x272). It rotates configurable screens and reads live values from Home Assistant.
 
-Version 1.2.2 provides four screen types:
+Version 1.2.3 provides four screen types:
 
 1. `quadrants`: four values with optional green, orange and red thresholds. This remains the default for existing configurations.
 2. `clock`: a 24-hour clock without seconds and with a configurable price-colored background.
@@ -68,7 +68,7 @@ The applet zip must remain flat: all four files at archive root and no directory
 Without configuration, `dist/repo.xml` uses the reserved `https://example.invalid/haquadrant` placeholder and is deliberately not publishable. For the selected GitHub Releases route, use a tag that matches the plugin version for the **artifact** base URL:
 
 ```bash
-HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2" bash scripts/build.sh
+HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.3" bash scripts/build.sh
 ```
 
 For this GitHub base URL the build also prints the stable LMS repository URL:

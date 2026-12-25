@@ -20,7 +20,7 @@ use Plugins::HAQuadrant::Util qw(
     backgroundColorForValue wattsonLevelForValue cheapCountdown $VIRTUAL_COUNTDOWN
 );
 
-our $VERSION = '1.2.2';
+our $VERSION = '1.2.3';
 
 my $log = Slim::Utils::Log->addLogCategory({
     category     => 'plugin.haquadrant',

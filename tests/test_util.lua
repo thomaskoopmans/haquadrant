@@ -14,6 +14,27 @@ eq(Util.colorRgba("red"), 0xCC0000FF, "red rgba")
 eq(Util.colorRgba(nil), nil, "nil color")
 eq(Util.colorRgba("bogus"), nil, "unknown color")
 
+-- SqueezePlay filledRectangle takes inclusive x1/y1/x2/y2 coordinates.
+local rectangleCall = nil
+local fakeSurface = {}
+function fakeSurface:filledRectangle(x1, y1, x2, y2, color)
+    rectangleCall = { x1, y1, x2, y2, color }
+    return "filled"
+end
+
+eq(Util.fillRect(fakeSurface,
+    { x = 12, y = 52, w = 224, h = 132 }, 0x101F33FF),
+    "filled", "fillRect return value")
+eq(rectangleCall[1], 12, "fillRect x1")
+eq(rectangleCall[2], 52, "fillRect y1")
+eq(rectangleCall[3], 235, "fillRect inclusive x2 uses width")
+eq(rectangleCall[4], 183, "fillRect inclusive y2 uses height")
+eq(rectangleCall[5], 0x101F33FF, "fillRect color")
+
+Util.fillRect(fakeSurface, { x = 240, y = 0, w = 1, h = 248 }, 0x2A3240FF)
+eq(rectangleCall[3], 240, "one-pixel divider x2")
+eq(rectangleCall[4], 247, "one-pixel divider y2")
+
 eq(Util.backgroundRgba("green"), 0x004D26FF, "green background")
 eq(Util.backgroundRgba("orange"), 0x7A3E00FF, "orange background")
 eq(Util.backgroundRgba("red"), 0x5A0E0EFF, "red background")

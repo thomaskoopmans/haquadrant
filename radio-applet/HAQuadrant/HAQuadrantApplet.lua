@@ -8,7 +8,9 @@ local os        = require("os")
 local math      = require("math")
 local string    = require("string")
 local pcall     = pcall
+local tonumber  = tonumber
 local tostring  = tostring
+local type      = type
 
 local Applet    = require("jive.Applet")
 local Framework = require("jive.ui.Framework")
@@ -266,7 +268,11 @@ end
 
 -- Draw text centered inside rect, shrinking the font until it fits.
 function _drawFitted(self, surf, text, color, rect, fontPath, startSize, minSize, align)
-    if not text or text == "" then
+    if not text then
+        return
+    end
+    text = tostring(text)
+    if text == "" then
         return
     end
     local size = startSize
@@ -375,14 +381,13 @@ function _drawWattson(self, surf, cell, w, bodyH)
         if active then
             color = Util.colorRgba(cell.color) or Util.defaultColor("value")
         end
-        surf:filledRectangle(rect.x, rect.y, rect.w - 1, rect.h - 1, color)
+        Util.fillRect(surf, rect, color)
     end
 end
 
 function _drawEnergyTile(self, surf, cell, rect, accent)
-    surf:filledRectangle(rect.x, rect.y, rect.w - 1, rect.h - 1,
-        Util.defaultColor("energyPanel"))
-    surf:filledRectangle(rect.x, rect.y, rect.w - 1, 5, accent)
+    Util.fillRect(surf, rect, Util.defaultColor("energyPanel"))
+    Util.fillRect(surf, { x = rect.x, y = rect.y, w = rect.w, h = 5 }, accent)
 
     self:_drawFitted(surf, tostring(cell.label or ""),
         Util.defaultColor("energyLabel"),
@@ -400,8 +405,7 @@ end
 
 function _drawEnergy(self, surf, cells, w, h)
     local layout = Util.energyLayout(w, h)
-    surf:filledRectangle(layout.top.x, layout.top.y,
-        layout.top.w - 1, layout.top.h - 1, Util.defaultColor("energyPanelAlt"))
+    Util.fillRect(surf, layout.top, Util.defaultColor("energyPanelAlt"))
 
     local t = os.date("*t")
     self:_drawFitted(surf, Util.formatClock(t.hour, t.min),
@@ -421,10 +425,13 @@ function _drawEnergy(self, surf, cells, w, h)
         Util.defaultColor("gas"))
 
     local balance = layout.balance
-    surf:filledRectangle(balance.x, balance.y, balance.w - 1, balance.h - 1,
-        Util.defaultColor("energyBorder"))
-    surf:filledRectangle(balance.x + 2, balance.y + 2,
-        balance.w - 4, balance.h - 4, Util.defaultColor("energyPanelAlt"))
+    Util.fillRect(surf, balance, Util.defaultColor("energyBorder"))
+    Util.fillRect(surf, {
+        x = balance.x + 2,
+        y = balance.y + 2,
+        w = balance.w - 4,
+        h = balance.h - 4,
+    }, Util.defaultColor("energyPanelAlt"))
     local balanceCell = cells[3]
     if balanceCell then
         self:_drawFitted(surf, Util.cellText(balanceCell, true),
@@ -472,7 +479,8 @@ function _drawOnScreen(self, surf)
     elseif isWattson and cells[1] then
         background = cells[1].color
     end
-    surf:filledRectangle(0, 0, w - 1, h - 1, Util.backgroundRgba(background))
+    Util.fillRect(surf, { x = 0, y = 0, w = w, h = h },
+        Util.backgroundRgba(background))
 
     if count == 0 then
         local msg = (self.mode == "unconfigured")
@@ -494,8 +502,8 @@ function _drawOnScreen(self, surf)
         local halfW = math.floor(w / 2)
         local halfH = math.floor(bodyH / 2)
         local divider = Util.defaultColor("divider")
-        surf:filledRectangle(halfW, 0, halfW, bodyH - 1, divider)
-        surf:filledRectangle(0, halfH, w - 1, halfH, divider)
+        Util.fillRect(surf, { x = halfW, y = 0, w = 1, h = bodyH }, divider)
+        Util.fillRect(surf, { x = 0, y = halfH, w = w, h = 1 }, divider)
 
         for i = 1, 4 do
             local cell = cells[i]

@@ -1,7 +1,11 @@
 -- Pure helpers for the HAQuadrant applet. No Jive imports, so this file can
 -- be unit tested with a plain Lua interpreter.
 
+local math = require("math")
 local string = require("string")
+local tonumber = tonumber
+local tostring = tostring
+local type = type
 
 local _M = {}
 
@@ -48,6 +52,17 @@ end
 
 function _M.defaultColor(name)
     return COLORS[name] or COLORS.value
+end
+
+-- SqueezePlay uses inclusive x1/y1/x2/y2 coordinates, not width and height.
+function _M.fillRect(surf, rect, color)
+    return surf:filledRectangle(
+        rect.x,
+        rect.y,
+        rect.x + rect.w - 1,
+        rect.y + rect.h - 1,
+        color
+    )
 end
 
 function _M.backgroundRgba(name)

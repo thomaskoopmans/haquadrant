@@ -445,5 +445,49 @@ class RepositoryTest(unittest.TestCase):
         self.assertNotIn('string.format("%d/%d  next in %ds"', applet)
 
 
+class AppletSourceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        applet_dir = ROOT / "radio-applet" / "HAQuadrant"
+        cls.applet = (applet_dir / "HAQuadrantApplet.lua").read_text(
+            encoding="utf-8"
+        )
+        cls.util = (applet_dir / "HAQuadrantUtil.lua").read_text(
+            encoding="utf-8"
+        )
+
+    def test_squeezeplay_sandbox_globals_are_explicitly_captured(self):
+        for name in ("pcall", "tonumber", "tostring", "type"):
+            pattern = r"(?m)^local\s+" + name + r"\s*=\s*" + name + r"\s*$"
+            self.assertRegex(self.applet, pattern)
+        for name in ("tonumber", "tostring", "type"):
+            pattern = r"(?m)^local\s+" + name + r"\s*=\s*" + name + r"\s*$"
+            self.assertRegex(self.util, pattern)
+        for name in ("math", "string"):
+            pattern = (
+                r'(?m)^local\s+'
+                + name
+                + r'\s*=\s*require\("'
+                + name
+                + r'"\)\s*$'
+            )
+            self.assertRegex(self.util, pattern)
+
+    def test_draw_fitted_normalizes_locale_tables_before_draw_text(self):
+        body = self.applet.split("function _drawFitted", 1)[1].split(
+            "function _drawCell", 1
+        )[0]
+        normalize = body.index("text = tostring(text)")
+        draw_text = body.index("Surface:drawText")
+        self.assertLess(normalize, draw_text)
+        self.assertNotIn('if not text or text == "" then', body)
+
+    def test_renderer_rectangles_use_inclusive_coordinate_helper(self):
+        self.assertNotRegex(self.applet, r"\.filledRectangle\s*\(")
+        self.assertIn("Util.fillRect", self.applet)
+        self.assertIn("rect.x + rect.w - 1", self.util)
+        self.assertIn("rect.y + rect.h - 1", self.util)
+
+
 if __name__ == "__main__":
     unittest.main()
