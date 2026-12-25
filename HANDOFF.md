@@ -2,20 +2,20 @@
 
 ## Next session focus
 
-Continue from a Mac checkout of `haquadrant`. Release 1.2.3 is prepared from the emulator-verified SqueezePlay compatibility fix and is ready to publish to the stable repository URL. Public Releases 1.2.0, 1.2.1 and 1.2.2 remain unchanged. No LMS repository, LMS plugin or physical Touch has been changed. The unrelated untracked `Squeezelite.app/` must be preserved. Do not begin by rewriting the architecture.
+Continue from a Mac checkout of `haquadrant`. Release 1.2.3 is public and the stable repository URL has been verified with all three assets. Public Releases 1.2.0, 1.2.1 and 1.2.2 remain unchanged. The next acceptance step is a real LMS refresh/install and physical Touch test, each requiring separate explicit authorization. No LMS repository, LMS plugin, physical Touch or central Lyrion `include.json` has been changed. The unrelated untracked `Squeezelite.app/` must be preserved. Do not begin by rewriting the architecture.
 
 ## Current state
 
 - The initial source import is version 1.2.0.
-- Version 1.2.3 fixes three SqueezePlay compatibility defects in `HAQuadrantApplet.lua` and `HAQuadrantUtil.lua`, with regression coverage in `tests/test_util.lua` and `tests/test_repository.py`. Version metadata, README and best-practices documentation are updated in the same candidate.
-- At candidate preparation time the current public release is 1.2.2: the Wattson configuration fallback and rotation footer use SqueezePlay localization tokens, with English fallback text unchanged. Its tag points to commit `ddefb94`. Release 1.2.3 is a new patch release and does not replace it.
+- Release 1.2.3 fixes three SqueezePlay compatibility defects in `HAQuadrantApplet.lua` and `HAQuadrantUtil.lua`, with regression coverage in `tests/test_util.lua` and `tests/test_repository.py`. Its tag points to commit `181384d01309ed86f68957d584a4cb35785d6c3a76393ff271bf237872d28ff2`.
+- Release 1.2.2 localized the Wattson configuration fallback and rotation footer with SqueezePlay string tokens. Its tag points to commit `ddefb94`; its public asset digests were rechecked after the 1.2.3 release and are unchanged.
 - Release 1.2.1 fixed the `dirname` import in `Plugin.pm`; `t/02-plugin-load.t` covers that load failure. Its tag points to commit `457af44`.
 - `scripts/build.sh` now builds the legacy flat applet zip, versioned official plugin and applet packages and `dist/repo.xml`. Without `HAQUADRANT_REPO_BASE_URL`, the XML uses the reserved `example.invalid` placeholder and is not publishable. For a GitHub Releases artifact base URL, the renderer also prints the stable LMS repository URL.
 - Creator metadata is `thomaskoopmans`. GitHub Release 1.2.0 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.0`; its tag points to commit `014084c`.
 - GitHub Release 1.2.1 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.1`; repository XML: `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.1/repo.xml`.
 - GitHub Release 1.2.2 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.2`; its immutable release XML is `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.2/repo.xml`.
-- The 1.2.3 candidate uses immutable artifact URLs under `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.3/`.
-- The stable LMS repository URL is `https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml`. At candidate preparation time it resolves to Release 1.2.2; publication of 1.2.3 must make it resolve to 1.2.3 without changing the LMS repository address. The versioned artifact base URL is only for ZIP links inside each release's XML.
+- GitHub Release 1.2.3 is public at `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.3`; its immutable release XML is `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.3/repo.xml` and its artifact base URL is `https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.3/`.
+- The stable LMS repository URL is `https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml`. It was downloaded without credentials after publication and served the same 1.2.3 XML as the versioned and local files. The LMS repository address does not change after future version bumps; the versioned artifact base URL is only for ZIP links inside each release's XML.
 - `docs/plugin-best-practices.md` records the primary Lyrion references, practices already present and remaining verification limits.
 - The plugin supports `quadrants`, `clock`, `wattson` and `energy` in one config-driven rotation. Configurations without a type remain `quadrants`.
 - `examples/screens.conf` contains the isolated five-screen test rotation: clock, quadrants, Wattson, Energy and a final quadrant screen with a missing sensor.
@@ -31,6 +31,13 @@ Continue from a Mac checkout of `haquadrant`. Release 1.2.3 is prepared from the
 - Rotation advanced `1 → 2 → 3 → 1`. A real queued mouse-press closed the window and stopped both timers. Warm reopen restored screen 1 and new timers; a full emulator process restart also opened and rendered correctly. Screensaver registration, `closeScreensaver` and menu name `HA Quadrant` were confirmed.
 - Local checks passed: `prove -Iserver-plugin t/` (83 assertions), `tests/test_util.lua` with a temporary Lua 5.1.5 interpreter under `/tmp`, Python compilation, `python3 tests/test_repository.py` (15 tests), `bash -n scripts/build.sh`, `git diff --check` and `bash scripts/build.sh`. No system-wide Lua installation was made.
 - The 1.2.3 candidate was built with the matching GitHub Release base URL. Plugin SHA-1: `ea7fb14cf3b73c4cf30e63bd9179aa049a43730d`; applet SHA-1: `00b6e2793b0942c7a7e6c43e202ec6d7ba0983e2`; applet SHA-256: `d7c246f2e54ea625f5b65d5dc71b4a3abdf93b28a6fa349ebc8dd80082ec4789`; `repo.xml` SHA-1: `f36bea16f05f97d53ef62e3eb59b6392efcde86d`. The XML contains versioned 1.2.3 URLs and the build printed the stable LMS URL. The applet contains exactly four flat files, byte-identical to source, and the plugin embeds the same applet ZIP. Its payload is identical to the emulator-tested payload; only local ZIP access-time metadata differs between builds.
+
+## Release 1.2.3 publication verification — 2026-12-25
+
+- With explicit publication authorization, commit `181384d01309ed86f68957d584a4cb35785d6c3a76393ff271bf237872d28ff2` was pushed to `main` and tagged `1.2.3`. Remote `main` and the tag both resolve to that commit. Release: `https://github.com/thomaskoopmans/haquadrant/releases/tag/1.2.3`, marked **Latest**, not draft and not prerelease.
+- The release contains exactly three uploaded assets: `repo.xml` (1325 bytes), `HAQuadrant-Plugin-1.2.3.zip` (17533 bytes) and `HAQuadrant-Applet-1.2.3.zip` (6882 bytes). Their public SHA-256 digests match the local candidate. Plugin SHA-1: `ea7fb14cf3b73c4cf30e63bd9179aa049a43730d`; applet SHA-1: `00b6e2793b0942c7a7e6c43e202ec6d7ba0983e2`; `repo.xml` SHA-1: `f36bea16f05f97d53ef62e3eb59b6392efcde86d`.
+- The stable `releases/latest/download/repo.xml` URL and all versioned assets were downloaded without GitHub credentials. Stable XML is byte-identical to the versioned and local XML; both public ZIPs are byte-identical to the candidate. Independent checks confirmed XML URLs and SHA-1 values, version 1.2.3, fab4 targeting, the four-file flat applet, plugin metadata, the embedded applet and equality with the emulator-tested payload.
+- The project repository preflight passed against the stable URL: applet 6882 bytes and server plugin 17533 bytes, including fab4 and SHA-1 checks. All three Release 1.2.2 asset digests were rechecked and remain unchanged. No LMS, Touch or central `include.json` change was performed.
 
 ## Verified in the authoring environment
 
@@ -85,7 +92,7 @@ The mock preflight validates the Python script and its expectations only. It doe
 - No system Lua interpreter is installed; the Lua tests passed only with the temporary Lua 5.1.5 interpreter described above.
 - Public Releases 1.2.2 and 1.2.3 have not been loaded into the real LMS. Real Supervisor authentication, real LMS asynchronous callbacks and the applet installer were not exercised end to end; the emulator used an isolated synthetic service.
 - The public GitHub artifacts were downloaded and verified, but the Lyrion server-plugin installer and Touch applet installer have not been exercised end to end. Release 1.2.3 has not been installed anywhere outside the temporary emulator.
-- The stable latest repository URL passed the standalone download preflight, but LMS's own repository refresh after a subsequent version bump has not been tested on the real server.
+- The stable latest repository URL passed the public 1.2.3 download preflight, but LMS's own repository refresh to 1.2.3 has not been tested on the real server.
 - No physical Touch test was run. The emulator covered rendering, rotation, tap handling and restart recovery, but physical font fitting, non-English text and readability at 2 meters still require acceptance on the device.
 - Emulator visual acceptance was at 480×272 only. Energy tile text offsets are fixed for that geometry; other repository target sizes have not been visually verified and may need layout work before support is claimed for them.
 - The REUK Wattson page blocked automated access. Wattson is an approximation based on available search results and CNET, not a verified reproduction of the original device.
@@ -107,12 +114,11 @@ See `README.md` for the full configuration contract and `AGENTS.md` for change c
 
 ## Next actions
 
-1. Publish the verified 1.2.3 candidate without changing earlier releases, then verify the stable latest URL and all three public assets. Preserve the unrelated `Squeezelite.app/`; LMS and Touch changes still require separate explicit authorization.
-2. After subsequent changes, run the local commands in `README.md` and keep `AGENTS.md` and this handoff synchronized.
-3. After separate explicit authorization, set LMS `Settings > Manage Plugins > Additional Repositories` once to `https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml` and install the server plugin. After future version bumps, refresh the existing repository/check for updates instead of changing the address. Versioned URLs remain available for historical releases.
-4. Install the applet on the Touch and configure `examples/screens.conf` with the helpers from `tests/ha/test_helpers.yaml`.
-5. Execute the automated preflight with `HAQUADRANT_REPO_URL` and `HAQUADRANT_REQUIRE_PLUGIN=1`.
-6. Perform the visual acceptance matrix in `README.md`, including non-English fitting and physical two-meter readability, and record actual results and remaining limitations here or in a repository issue. Do not mark Touch acceptance as passed until it has physically run.
+1. After separate explicit authorization, set LMS `Settings > Manage Plugins > Additional Repositories` once to `https://github.com/thomaskoopmans/haquadrant/releases/latest/download/repo.xml` if it is not already present, refresh to 1.2.3 and install the server plugin. After future version bumps, refresh the existing repository/check for updates instead of changing the address.
+2. Install the applet on the Touch and configure `examples/screens.conf` with the helpers from `tests/ha/test_helpers.yaml`.
+3. Execute the automated preflight with `HAQUADRANT_REPO_URL` and `HAQUADRANT_REQUIRE_PLUGIN=1`.
+4. Perform the visual acceptance matrix in `README.md`, including non-English fitting and physical two-meter readability, and record actual results and remaining limitations here or in a repository issue. Do not mark Touch acceptance as passed until it has physically run.
+5. After subsequent changes, run the local commands in `README.md` and keep `AGENTS.md` and this handoff synchronized. Preserve the unrelated `Squeezelite.app/`.
 
 ## Suggested skills
 
