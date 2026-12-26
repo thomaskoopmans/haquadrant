@@ -12,12 +12,16 @@ use JSON::PP qw(decode_json);
 use Slim::Control::Request;
 use Slim::Networking::SimpleAsyncHTTP;
 use Slim::Utils::Log;
+use Slim::Utils::Strings qw(string);
 use Slim::Utils::Prefs;
 use Slim::Web::Pages;
 
 use Plugins::HAQuadrant::Util qw(
-    parseScreensConfig formatValue resolveHAConfig sanitizeRotation
-    backgroundColorForValue wattsonLevelForValue cheapCountdown $VIRTUAL_COUNTDOWN
+    trim parseScreensConfig formatValue resolveHAConfig sanitizeRotation
+    backgroundColorForValue relativePriceLevel wattsonLevelForValue
+    cheapCountdown priceAdvice forecastEntityIds forecastRetailPriceEntity
+    currentUsageCost
+    $VIRTUAL_COUNTDOWN $VIRTUAL_PRICE_ADVICE $VIRTUAL_CURRENT_COST
 );
 
 our $VERSION = '1.2.3';
@@ -31,15 +35,27 @@ my $log = Slim::Utils::Log->addLogCategory({
 my $prefs = preferences('plugin.haquadrant');
 
 my $DEFAULT_CONFIG = <<'EOF';
-# Screen types: quadrants (default), clock, wattson and energy.
-# --- starts another screen. Wattson takes max 1 cell; quadrants and Energy max 4.
-# Clock takes no cells. Energy order: left primary, right primary, balance, temperature.
-# One cell per line: entity | label | unit | decimals | low | high
-# virtual.cheap_countdown shows minutes until cheap power ends or starts.
+# Actionable standaard voor niet-technische gebruikers: prijsadvies, verbruik, zonneopbrengst, kosten en prijscontext.
+# Schermtypes: quadrants (standaard), clock, wattson en energy.
+# --- start een nieuw scherm. Wattson max 1 cel; clock max 2; quadrants en Energy max 4.
+# Clock toont max 2 velden onder de ongewijzigde klok. Energy-volgorde: links primair, rechts primair, saldo, temperatuur.
+# Eén cel per regel: entity | label | unit | decimals | low | high.
+# Lege eenheden gebruiken het Home Assistant-unitattribuut. virtual.price_advice toont
+# Goedkoop/Duur, de aftelling en de venstergrens; de oudere
+# virtual.cheap_countdown blijft beschikbaar voor bestaande configuraties.
+# virtual.current_cost rekent het ingestelde verbruik (W of kW) maal de van de
+# forecast afgeleide retailprijs (EUR/kWh) om naar EUR/uur.
+# Ontbrekende, onbekende, niet-beschikbare en misvormde statussen blijven de gedocumenteerde -- fallback.
+# Optionele technische referentie: examples/forecast-all.conf; dit is niet de standaard.
 clock
+sensor.electricity_meter_power_consumption | Huidig verbruik | W | 0
+sensor.electricity_meter_power_production | Huidige zonneopbrengst | W | 0
 ---
-sensor.current_percentage_in_electricity_price_range | Price now | % | 0
-virtual.cheap_countdown | Cheap power | min | 0
+quadrants
+virtual.price_advice | Stroom | | 0
+sensor.meterkast_energy_price_forecast_eu_nl_current_retail_price | Prijs nu | | 4
+sensor.electricity_meter_power_consumption | Huidig gebruik | W | 0
+virtual.current_cost | Kosten nu | | 2
 EOF
 
 sub initPlugin {
@@ -50,7 +66,8 @@ sub initPlugin {
         ha_token         => '',
         rotation_seconds      => 10,
         forecast_entity       => 'sensor.meterkast_energy_price_forecast_eu_nl_price_forecast_series',
-        clock_background_entity => 'sensor.current_percentage_in_electricity_price_range',
+        power_entity          => 'sensor.electricity_meter_power_consumption',
+        clock_background_entity => '',
         clock_red_max         => 30,
         clock_green_min       => 70,
         screens_config        => $DEFAULT_CONFIG,
@@ -102,23 +119,49 @@ sub handleScreensRequest {
     );
 
     my $forecastEntity = $prefs->get('forecast_entity') || '';
+    my $forecastIds = forecastEntityIds($forecastEntity);
+    my $powerEntity = trim(
+        $prefs->get('power_entity') || 'sensor.electricity_meter_power_consumption'
+    );
+    my $retailPriceEntity = forecastRetailPriceEntity($forecastEntity);
     my $clockBackground = {
-        entity    => $prefs->get('clock_background_entity') || '',
-        red_max   => $prefs->get('clock_red_max'),
-        green_min => $prefs->get('clock_green_min'),
+        entity           => $prefs->get('clock_background_entity') || '',
+        price_level_entity => $forecastIds->{price_level} || '',
+        red_max          => $prefs->get('clock_red_max'),
+        green_min        => $prefs->get('clock_green_min'),
     };
 
     my %sourceOf;
     $sourceOf{ $clockBackground->{entity} } = 1
         if $clockBackground->{entity} ne '';
+    $sourceOf{ $clockBackground->{price_level_entity} } = 1
+        if $clockBackground->{price_level_entity} ne '';
 
     for my $screen (@$screens) {
         for my $cell (@{ $screen->{cells} }) {
-            my $source = $cell->{entity} eq $VIRTUAL_COUNTDOWN
+            if ($cell->{entity} eq $VIRTUAL_CURRENT_COST) {
+                $cell->{source} = '';
+                $cell->{power_entity} = $powerEntity;
+                $cell->{retail_price_entity} = $retailPriceEntity;
+                if ($powerEntity ne '' && $retailPriceEntity ne '') {
+                    $sourceOf{$powerEntity} = 1;
+                    $sourceOf{$retailPriceEntity} = 1;
+                }
+                next;
+            }
+
+            my $isAdvice = $cell->{entity} eq $VIRTUAL_PRICE_ADVICE;
+            my $source = ($cell->{entity} eq $VIRTUAL_COUNTDOWN || $isAdvice)
                 ? $forecastEntity
                 : $cell->{entity};
             $cell->{source} = $source;
             $sourceOf{$source} = 1 if $source ne '';
+            if ($isAdvice) {
+                $cell->{forecast_ids} = $forecastIds;
+                for my $id (values %$forecastIds) {
+                    $sourceOf{$id} = 1 if $id ne '';
+                }
+            }
         }
     }
     my @entities = sort keys %sourceOf;
@@ -168,15 +211,104 @@ sub _respond {
     my ($request, $screens, $rotation, $mode, $states, $clockBackground) = @_;
 
     my @outScreens;
+    my ($adviceBackgroundColor, $countdownBackgroundColor);
+
+    # The cost warning uses the derived relative-price score, not an explicit
+    # clock-background override. This keeps the warning tied to the actual
+    # forecast even when a user chooses a different clock color sensor.
+    my $derivedPriceLevelEntity = $clockBackground->{price_level_entity} || '';
+    my $derivedPriceLevel;
+    if ($derivedPriceLevelEntity ne '') {
+        my $derivedState = $states->{$derivedPriceLevelEntity};
+        my $derivedRaw = ref $derivedState eq 'HASH' ? $derivedState->{state} : undef;
+        $derivedPriceLevel = relativePriceLevel($derivedRaw);
+    }
+
     for my $screen (@$screens) {
         my $screenType = $screen->{type} || 'quadrants';
         my @cells;
         for my $cell (@{ $screen->{cells} }) {
             my $state = $cell->{source} ? $states->{ $cell->{source} } : undef;
 
+            if ($cell->{entity} eq $VIRTUAL_CURRENT_COST) {
+                my $powerState = $cell->{power_entity}
+                    ? $states->{ $cell->{power_entity} }
+                    : undef;
+                my $priceState = $cell->{retail_price_entity}
+                    ? $states->{ $cell->{retail_price_entity} }
+                    : undef;
+                my $cost = currentUsageCost($powerState, $priceState);
+                my $formatted = formatValue({
+                    state => defined $cost ? $cost : 'unknown',
+                    attributes => { unit_of_measurement => 'EUR/uur' },
+                }, $cell);
+                my $outCell = {
+                    label => $cell->{label},
+                    value => $formatted->{value},
+                    unit  => $formatted->{unit},
+                    ok    => $formatted->{ok},
+                    color => $formatted->{color},
+                };
+                my $warningBand = defined $derivedPriceLevel
+                    ? backgroundColorForValue(
+                        $derivedPriceLevel,
+                        $clockBackground->{red_max},
+                        $clockBackground->{green_min},
+                    )
+                    : undef;
+                if ($outCell->{ok} && defined $formatted->{raw}
+                    && $formatted->{raw} > 0
+                    && defined $warningBand && $warningBand eq 'red') {
+                    my $warningText = string('PLUGIN_HAQUADRANT_COST_WARNING');
+                    $warningText = 'Duur zo doorgaan'
+                        if !defined $warningText || $warningText eq '';
+                    $outCell->{unit} .= ' · ' . $warningText;
+                    $outCell->{color} = 'red';
+                    $outCell->{cost_warning} = 1;
+                }
+                push @cells, $outCell;
+                next;
+            }
+
+            if ($cell->{entity} eq $VIRTUAL_PRICE_ADVICE) {
+                my $advice = priceAdvice(
+                    $states, undef, $cell->{forecast_ids} || {}, $state,
+                );
+                my $outCell = {
+                    label => $cell->{label},
+                    value => '--',
+                    unit  => $cell->{unit},
+                    ok    => 0,
+                    color => undef,
+                };
+                if ($advice) {
+                    my $cheap = $advice->{advice} eq 'cheap';
+                    $outCell->{value} = $cheap ? 'Goedkoop' : 'Duur';
+                    $outCell->{unit} = defined $advice->{minutes}
+                        ? ($cheap
+                            ? sprintf('nog %d min', $advice->{minutes})
+                            : sprintf('over %d min', $advice->{minutes}))
+                        : '';
+                    $outCell->{ok} = 1;
+                    $outCell->{color} = $advice->{color};
+                    $adviceBackgroundColor = $advice->{color}
+                        if !defined $adviceBackgroundColor && defined $advice->{color};
+                    $outCell->{advice} = $advice->{advice};
+                    $outCell->{source_mode} = $advice->{source_mode};
+                    for my $key (qw(minutes window_start window_end)) {
+                        $outCell->{$key} = 0 + $advice->{$key}
+                            if defined $advice->{$key};
+                    }
+                }
+                push @cells, $outCell;
+                next;
+            }
+
             if ($cell->{entity} eq $VIRTUAL_COUNTDOWN) {
                 my $cd = cheapCountdown($state);
                 my $hasMinutes = $cd && defined $cd->{minutes};
+                $countdownBackgroundColor = $cd->{color}
+                    if $cd && !defined $countdownBackgroundColor && defined $cd->{color};
                 push @cells, {
                     label => $cell->{label},
                     value => $hasMinutes ? sprintf('%d', $cd->{minutes}) : '--',
@@ -210,21 +342,34 @@ sub _respond {
         };
     }
 
-    my $clockBackgroundColor;
-    if ($clockBackground->{entity} ne '') {
-        my $state = $states->{ $clockBackground->{entity} };
+    my ($clockBackgroundColor, $priceLevel);
+    my $explicitEntity = $clockBackground->{entity} || '';
+    my $priceLevelEntity = $explicitEntity ne ''
+        ? $explicitEntity
+        : ($clockBackground->{price_level_entity} || '');
+    if ($priceLevelEntity ne '') {
+        my $state = $states->{$priceLevelEntity};
         my $raw = ref $state eq 'HASH' ? $state->{state} : undef;
+        $priceLevel = relativePriceLevel($raw);
         $clockBackgroundColor = backgroundColorForValue(
             $raw,
             $clockBackground->{red_max},
             $clockBackground->{green_min},
-        );
+        ) if defined $priceLevel;
+    }
+    if ($explicitEntity eq '' && !defined $clockBackgroundColor) {
+        # Missing derived scores retain the older advice fallback. An
+        # explicit override never silently switches to a different sensor.
+        $clockBackgroundColor = $adviceBackgroundColor;
+        $clockBackgroundColor = $countdownBackgroundColor
+            if !defined $clockBackgroundColor;
     }
 
     $request->addResult('rotation',        0 + $rotation);
     $request->addResult('mode',            $mode);
     $request->addResult('screens',         \@outScreens);
     $request->addResult('clock_background', $clockBackgroundColor);
+    $request->addResult('price_level', defined $priceLevel ? 0 + $priceLevel : undef);
     $request->setStatusDone();
 }
 
@@ -264,8 +409,8 @@ sub getJiveExtensions {
 
             push @res, {
                 name    => 'HAQuadrant',
-                title   => 'HA Quadrant Screensaver',
-                desc    => 'Four large-screen layouts: quadrants, clock, Wattson power colors and a photo-inspired Home Assistant energy dashboard.',
+                title   => string('PLUGIN_HAQUADRANT'),
+                desc    => string('PLUGIN_HAQUADRANT_DESC'),
                 creator => 'thomaskoopmans',
                 version => $VERSION,
                 url     => $serverUrl . '/plugins/HAQuadrant/HAQuadrant.zip',
@@ -303,7 +448,9 @@ sub buildRepoXml {
             url="$zipUrl"
             sha="$sha1">
       <title lang="EN">HA Quadrant Screensaver</title>
+      <title lang="NL">HA Quadrant-screensaver</title>
       <desc lang="EN">Four rotating screen types: quadrants, a price-colored clock, a Wattson power display and a large Home Assistant energy dashboard for reading at two meters.</desc>
+      <desc lang="NL">Vier roteerende schermtypes: quadranten, een klok met prijskleur, een Wattson-vermogensweergave en een groot Home Assistant-energiedashboard voor lezen op twee meter.</desc>
     </applet>
   </applets>
 </extensions>
@@ -317,7 +464,7 @@ sub handleRepoXml {
     if (!-r $zipPath) {
         $response->code(404);
         $response->header('Content-Type' => 'text/plain; charset=utf-8');
-        my $msg = "HAQuadrant.zip not found in AppletDist. Run scripts/build.sh first.\n";
+        my $msg = string('PLUGIN_HAQUADRANT_ZIP_MISSING') . "\n";
         return \$msg;
     }
 

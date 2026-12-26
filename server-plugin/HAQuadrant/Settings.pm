@@ -20,7 +20,7 @@ sub page {
 sub prefs {
     return (
         $prefs,
-        qw(ha_url ha_token rotation_seconds forecast_entity screens_config
+        qw(ha_url ha_token rotation_seconds forecast_entity power_entity screens_config
            clock_background_entity clock_red_max clock_green_min),
     );
 }

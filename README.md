@@ -5,11 +5,21 @@ HAQuadrant is an LMS server plugin plus a SqueezePlay applet for the Squeezebox 
 Version 1.2.3 provides four screen types:
 
 1. `quadrants`: four values with optional green, orange and red thresholds. This remains the default for existing configurations.
-2. `clock`: a 24-hour clock without seconds and with a configurable price-colored background.
+2. `clock`: a 24-hour clock without seconds and with a continuous 0–100 relative-cheapness gradient background. Up to two optional sensor fields appear below the unchanged clock; the actionable default shows current consumption and solar production in W.
 3. `wattson`: one large power value, a five-segment gauge and a blue-to-red color scale.
 4. `energy`: a photo-inspired dashboard with local time, temperature, two large primary values and a balance line.
 
 Wattson and Energy use large, high-contrast text for reading at approximately 2 meters.
+
+## One UI source of truth
+
+The publishable UI has one implementation: `radio-applet/HAQuadrant/` in Lua. SqueezePlay is the authoritative preview for the Squeezebox appearance. The external local lab's HTML/CSS/JS only transports native captures and provides test controls; it is not a second renderer or design system. Make visual changes in the Lua applet and verify them in SqueezePlay, not in a parallel web UI.
+
+### Visual design and fitting
+
+The current UI working tree uses black defaults with neutral borders and restrained semantic gradients. Quadrant cards and clock/Wattson backgrounds fade from black to their semantic color; accents and the active gauge use brighter gradients. A valid 0–100 relative-cheapness score gives every quadrant card and the clock a continuous red → orange → green color: 0 is expensive, 50 is midway and 100 is cheap. Text stays neutral or semantic and high-contrast; gradients are never painted over text. Its explicit Fibonacci sequence is `1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144`. The sequence drives the starting type sizes, card insets, accent widths, clock rules and Wattson gauge spacing. For example, cards use a 3 px inset and 2 px accent, while the Wattson gauge uses 13 px outer margins, 8 px gaps and 21 px-high segments.
+
+This is an additive visual layer, not a license to make accessible text smaller. The established quadrant, Wattson and Energy text rectangles and minimum font sizes remain unchanged. The fitting helper tries an odd Fibonacci start once and then rejoins the legacy even-size ladder, so every previous fitting candidate remains available. The 24 px minimal footer is also retained. `tests/test_util.lua` checks the tokens, additive geometry, legacy layout contracts and the complete fitting ladders; physical two-meter readability still requires a Touch check.
 
 ## Repository layout
 
@@ -28,6 +38,8 @@ tests/test_repository.py          Repository package and XML tests
 tests/ha/test_helpers.yaml        Isolated Home Assistant test helpers
 tests/touch/preflight.py          LMS/Touch JSON-RPC preflight
 examples/screens.conf             Five-screen isolated test configuration
+examples/forecast.conf            Actionable default, mirrored in Plugin.pm
+examples/forecast-all.conf        Optional full technical reference (18 screens)
 ```
 
 `server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip` and `dist/` are generated build outputs. This includes the legacy applet zip, versioned plugin and applet packages, SHA-1 files and `dist/repo.xml`. Do not edit them directly.
@@ -54,7 +66,7 @@ python3 tests/test_repository.py
 bash scripts/build.sh
 ```
 
-The repository tests also check that applet localization tokens have English definitions in `strings.txt`. See `docs/plugin-best-practices.md` for the primary Lyrion references, the practices already implemented and the remaining real-device acceptance limits.
+The repository tests also check that applet localization tokens have English and Dutch definitions in `strings.txt`, and that the publishable applet contains no parallel HTML/CSS/JS renderer. See `docs/plugin-best-practices.md` for the primary Lyrion references, the practices already implemented and the remaining real-device acceptance limits.
 
 The build creates:
 
@@ -87,6 +99,8 @@ Put each screen type on its own line and separate screens with `---`. Existing c
 
 ```text
 clock
+sensor.electricity_meter_power_consumption | Huidig verbruik | W | 0
+sensor.electricity_meter_power_production | Huidige zonneopbrengst | W | 0
 ---
 quadrants
 sensor.current_percentage_in_electricity_price_range | Price now | % | 0
@@ -110,12 +124,38 @@ Each cell uses this pipe-separated format:
 entity | label | unit | decimals | low | high
 ```
 
-- `entity`: a Home Assistant entity ID or `virtual.cheap_countdown`.
+- `entity`: a Home Assistant entity ID, `virtual.cheap_countdown` (legacy numeric countdown), `virtual.price_advice` on `quadrants` only (localized cheap/expensive advice with countdown and window boundary), or `virtual.current_cost` on `quadrants` only (current usage multiplied by the current retail price). Clock fields accept normal sensor entities only; structured virtual cells are rejected there.
 - `label`: short text above the value.
 - `unit`: text below the value. If empty, the sensor unit is used.
 - `decimals`: digits after the decimal point; the default is 1.
-- `low` and `high`: optional thresholds. Quadrants use low-is-cheap green/orange/red colors. Wattson uses them for its blue-to-red scale. Energy ignores them for its fixed accent colors.
-- Quadrants and Energy accept at most four cells. Wattson accepts up to one power cell. Extra cells are ignored.
+- `low` and `high`: optional thresholds. Quadrants use low-is-cheap green/orange/red text and accent colors, plus fallback backgrounds when no relative score is available. Wattson uses them for its blue-to-red scale. Energy ignores them for its fixed accent colors.
+- Quadrants and Energy accept at most four cells. Wattson accepts up to one power cell. Clock accepts up to two normal sensor cells, drawn side by side below the unchanged clock in its existing lower margin. Extra cells are ignored. Below 224 px of body height or on a narrow surface, the clock retains its legacy rendering without additive fields; a clock without cells is unchanged.
+
+### Actionable price forecast
+
+The plugin adds `virtual.price_advice` without changing the four screen types or the legacy `virtual.cheap_countdown`. Its default `forecast_entity` is `sensor.meterkast_energy_price_forecast_eu_nl_price_forecast_series`. The plugin derives the related cheapest-window entities from that name, prefers a complete retail window (the price on the actual bill), falls back to the market window, and finally falls back to the existing `raw_today`/`raw_tomorrow` series calculation. A complete retail window remains preferred even when the market window is active.
+
+The cell shows `Goedkoop` with `nog … min · tot …` while the cheapest window is active, and `Duur` with `over … min · vanaf …` while waiting for the next one. Direct windows and the legacy series fallback both supply their known boundary. Times are formatted on the Touch's local clock; a different day includes `DD-MM`. `Duur` is an action label for **wait for the cheapest window**, not a claim that the current slot is the most expensive slot of the day. Missing, stale or malformed values produce `--` rather than invented advice. A single-point or flat legacy series has no measurable cheap window and produces the same fallback.
+
+### Current usage cost
+
+`virtual.current_cost` is a quadrants-only calculated cell. It reads the configured `power_entity` (default `sensor.electricity_meter_power_consumption`) and the current retail price derived from `forecast_entity` (`sensor.<prefix>_current_retail_price`). The formula is:
+
+```text
+cost in EUR/hour = power in W × retail price in EUR/kWh ÷ 1000
+```
+
+For example, `2000 W × 0,25 EUR/kWh` displays `0,50 EUR/uur`. Numeric cell values use the Dutch decimal comma; Home Assistant input and the numeric `raw` value used for calculations remain unchanged. `kW` is normalized to W. The power and price states must explicitly report `W` or `kW` and `EUR/kWh` respectively; missing, unknown, unavailable, malformed, negative-consumption or wrong-unit inputs show `--` rather than an invented amount. Negative retail prices remain valid credits. The cell accepts the normal decimals and threshold fields, and its default unit is `EUR/uur`.
+
+When a valid **positive** cost coincides with a derived relative-price score in the configured red band (`clock_red_max`/`clock_green_min`, defaults 30/70), the plugin appends the localized warning `Duur zo doorgaan` to the cost unit and marks `cost_warning`. The current applet renders that warning in red bold text without changing the established text rectangles or minimum font sizes; older applets still receive the readable text in the unit. There is no warning for a missing or invalid score, an orange/green score, zero or negative cost, or an explicit clock-color override by itself. This is a relative-price warning, not a prediction of the final bill.
+
+The plugin also derives `sensor.<prefix>_combined_score_now` from the forecast entity; with the default prefix this is `sensor.meterkast_energy_price_forecast_eu_nl_combined_score_now`. It returns that value as numeric `price_level` only when it is within 0–100. Current applets use it for every quadrant card background and the clock, interpolating continuously from red at 0 through orange at 50 to green at 100. The numeric score takes precedence over cheap/expensive advice, while each cell keeps its own text and accent color. A configured `clock_background_entity` is an explicit override for the derived score. Older applets receive `clock_background` as red/orange/green bands using the existing 30/70 thresholds. Missing or invalid derived scores retain the previous advice/countdown fallback; an invalid explicit override stays black. Values outside 0–100 are rejected rather than clamped. Without a shared score or advice color, cells use their own threshold backgrounds and missing values remain `--`.
+
+New installations receive a clock with two fields below it—`Huidig verbruik` and `Huidige zonneopbrengst`, both in W—and one actionable price screen with four cells: price advice with countdown and window boundary, current retail price, current usage in W and current usage cost. The clock does not shrink or move: `clockLayout.text`, the 144-point starting font and the 48-point minimum remain unchanged. The clock usage cell, quadrant usage cell and cost calculation share one power-entity fetch; solar production is fetched once for the second clock field. Phase, voltage and diagnostic measurements are not in the default. `Plugin.pm` embeds the same configuration as `examples/forecast.conf`; a repository test keeps those two copies byte-for-byte identical. Existing installations keep their saved `screens_config`; changing the default does not overwrite their LMS preferences. To replace the old tariff cell manually, use `sensor.electricity_meter_power_consumption | Huidig gebruik | W | 0` and set `power_entity` to the same sensor for the cost calculation. If the cost cell is not yet present, add `virtual.current_cost | Kosten nu | | 2`. To add the clock fields manually, put these two lines directly below `clock`: `sensor.electricity_meter_power_consumption | Huidig verbruik | W | 0` and `sensor.electricity_meter_power_production | Huidige zonneopbrengst | W | 0`.
+
+`examples/forecast-all.conf` is an optional technical reference, not the default. It contains all 59 supplied entities across 18 screens for users who explicitly want that detailed rotation.
+
+Empty units deliberately use the Home Assistant `unit_of_measurement` attribute. Missing or unavailable entities still show `--`; the examples do not invent sensor values. The technical entities are context, not inputs to an invented price model; the integration's cheapest-window result drives the advice and its combined score drives the relative color. The current-cost cell is only the explicit power-times-retail-price conversion documented above.
 
 ### Wattson
 
@@ -129,7 +169,7 @@ Wattson defaults to thresholds 300 and 3000 in the power sensor's unit. Use W th
 | Upper intermediate range | magenta | 3 |
 | At or above high | red | 4 |
 
-The value starts at 112 point and shrinks no further than 64 point. The five gauge segments are 22 pixels high. This is one numeric-plus-color mode, not a reproduction of the original device's separate numbers-only, colors-only and low-power submodes.
+The renderer starts the value at 144 point and shrinks no further than 64 point. The large digits stay neutral and high-contrast; the semantic color is carried by gradients in the background, accent and active gauge segment rather than by recoloring the digits. Its five additive gauge segments are 21 pixels high, with 13 pixel outer margins and 8 pixel gaps. The legacy `wattsonSegmentRect` helper remains available at its original 22 pixel geometry for compatibility and regression coverage. This is one numeric-plus-color mode, not a reproduction of the original device's separate numbers-only, colors-only and low-power submodes.
 
 The requested REUK page blocked automated access during authoring. The color sequence is therefore an approximation based on available search results and the CNET review, not a verified copy of the original device.
 
@@ -142,7 +182,7 @@ Energy uses four positional cells:
 3. Balance line.
 4. Temperature in the top-right corner. The top-left clock comes from the Touch.
 
-The primary tiles are not hard-coded to a domain, so a solar-production helper can be used in either position. Primary values start at 64 point and shrink no further than 36 point.
+The primary tiles are not hard-coded to a domain, so a solar-production helper can be used in either position. Primary values start at 89 point and shrink no further than 36 point; their labels and units retain the established minimums of 16 point.
 
 For photo-like euro values, use daily cost and balance helpers. The applet reads current states through the Home Assistant REST API. It does not scrape calculated frontend cards and does not read the Energy dashboard's WebSocket data.
 
@@ -197,7 +237,15 @@ python3 tests/touch/preflight.py
 
 This checks both package downloads and their SHA-1 values. It does not add the repository to LMS or install software. For automated helper and color changes, also set `HA_URL` and `HA_TOKEN` for the dedicated test helpers only. The script restores Level and Value to 50 and Power to 1000 afterwards.
 
-The preflight checks the repository XML, fab4 target, zip sha1, connected Touch, five screen types, Wattson color/band data, Energy role order and the missing-sensor fallback. With `HAQUADRANT_REQUIRE_PLUGIN=1`, it also requires and validates the server plugin entry. It does not replace visual acceptance on the physical Touch. Check the Wattson color boundaries, Energy top bar and tiles, rotation, tap behavior, restart recovery and readability at 2 meters.
+The preflight checks the repository XML, fab4 target, zip sha1, connected Touch, five screen types, numeric `price_level` and legacy clock colors, Wattson color/band data, Energy role order and the missing-sensor fallback. With `HAQUADRANT_REQUIRE_PLUGIN=1`, it also requires and validates the server plugin entry. It does not replace visual acceptance on the physical Touch. Check the Wattson color boundaries, Energy top bar and tiles, rotation, tap behavior, restart recovery and readability at 2 meters.
+
+### Current local verification
+
+The clock-field working tree passed `git diff --check`, 314 Perl tests, the Lua 5.1.5 suite, Python compilation and 21 Python repository tests. The actionable plugin default matches `examples/forecast.conf` byte-for-byte. The final build produced the required four-file flat applet ZIP with SHA-1 `c64502d4545eb3bef82a41a916b6785de6debaf3`; the plugin ZIP SHA-1 is `2d95cbe80538f80fa9c3c3c155dbb232be326289`, and `dist/repo.xml` has SHA-1 `029c6d58d6f969f7d8ca7f1f4743f627cc749dba` with English and Dutch metadata. The XML still uses the reserved `example.invalid` placeholder because `HAQUADRANT_REPO_BASE_URL` was unset, so it is not publishable as built. The final artifact audit passed for package contents, source/lab byte equality, default drift and repository hashes.
+
+The isolated SqueezePlay 9.0.0r1607 lab rendered the byte-identical four applet files at 480×272 in `clock-fields-normal.png`, `clock-fields-missing.png`, `clock-fields-legacy.png` and `clock-fields-restored.png`. Visual inspection confirmed `Huidig verbruik 680 W` and `Huidige zonneopbrengst 3200 W` below the unchanged digits, with no clipping. Missing data showed `-- W`; a legacy clock without cells showed no fields. An independent PNG decoder found the normal and legacy `y=0..189` clock regions pixel-identical at the same minute and score, with identical white digit bounds `(49,68)–(433,175)`. The earlier `dutch-comma-normal.png` and `dutch-comma-warning.png` captures also retain the verified quadrant price, usage-cost and red-warning behavior. Plugin tests separately verify decimal commas, `2000 W × 0,25 EUR/kWh = 0,50 EUR/uur`, shared power/retail fetches, clock/solar fetch deduplication, the 30/31 warning boundary, kW normalization, missing/invalid data, zero/negative costs and clock-override independence. The runner logged no draw, capture, command or start errors. The lab locale is NL and finished on the actionable default at score 65, rotation 300 seconds and native clock screen 1 of 2 at `http://127.0.0.1:58792/`; loopback health reported two screens and matching native state. LMS settings and repository metadata are statically tested, but the settings page was not rendered in a real LMS.
+
+These local checks did not publish or deploy anything. Real LMS/Supervisor/HA, the physical Touch, other screen sizes, physical Dutch fitting and two-meter readability remain unaccepted; the Touch preflight was compiled but not run against real LMS/HA.
 
 ## References
 

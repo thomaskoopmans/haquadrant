@@ -30,6 +30,13 @@ DESCRIPTION = (
     "power display and a large Home Assistant energy dashboard for reading "
     "at two meters."
 )
+TITLE_NL = "HA Quadrant-screensaver"
+DESCRIPTION_NL = (
+    "Vier roteerende schermtypes: quadranten, een klok met prijskleur, een "
+    "Wattson-vermogensweergave en een groot Home Assistant-energiedashboard "
+    "voor lezen op twee meter."
+)
+REPOSITORY_TITLE_NL = "HAQuadrant-repository"
 PLUGIN_REQUIRED_FILES = {
     "Plugin.pm",
     "Settings.pm",
@@ -189,6 +196,7 @@ def render_repository(args):
         "<extensions>",
         "  <details>",
         '    <title lang="EN">HAQuadrant repository</title>',
+        '    <title lang="NL">%s</title>' % xml_text(REPOSITORY_TITLE_NL),
         "  </details>",
         "  <plugins>",
         '    <plugin name="HAQuadrant" version="%s" minTarget="%s" maxTarget="%s">'
@@ -198,7 +206,9 @@ def render_repository(args):
             xml_attribute(metadata["max_target"]),
         ),
         '      <title lang="EN">HA Quadrant Screensaver</title>',
+        '      <title lang="NL">%s</title>' % xml_text(TITLE_NL),
         "      <desc lang=\"EN\">%s</desc>" % xml_text(DESCRIPTION),
+        "      <desc lang=\"NL\">%s</desc>" % xml_text(DESCRIPTION_NL),
         "      <creator>%s</creator>" % xml_text(metadata["creator"]),
         "      <url>%s</url>" % xml_text(plugin_url),
         "      <sha>%s</sha>" % plugin_sha,
@@ -208,7 +218,9 @@ def render_repository(args):
         '    <applet name="HAQuadrant" version="%s" minTarget="7.7" maxTarget="*" target="%s">'
         % (xml_attribute(version), xml_attribute(APPLET_TARGET)),
         '      <title lang="EN">HA Quadrant Screensaver</title>',
+        '      <title lang="NL">%s</title>' % xml_text(TITLE_NL),
         "      <desc lang=\"EN\">%s</desc>" % xml_text(DESCRIPTION),
+        "      <desc lang=\"NL\">%s</desc>" % xml_text(DESCRIPTION_NL),
         "      <creator>%s</creator>" % xml_text(metadata["creator"]),
         "      <url>%s</url>" % xml_text(applet_url),
         "      <sha>%s</sha>" % applet_sha,

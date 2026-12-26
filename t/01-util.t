@@ -9,8 +9,9 @@ use lib 'server-plugin';
 require 'HAQuadrant/Util.pm';
 Plugins::HAQuadrant::Util->import(qw(
     trim sanitizeRotation sanitizeThreshold parseScreensConfig formatValue
-    colorForValue backgroundColorForValue wattsonLevelForValue
-    resolveHAConfig cheapCountdown
+    colorForValue backgroundColorForValue relativePriceLevel wattsonLevelForValue
+    resolveHAConfig cheapCountdown priceAdvice forecastEntityIds
+    forecastRetailPriceEntity currentUsageCost
 ));
 
 is(trim('  a b  '), 'a b', 'trim');
@@ -51,8 +52,31 @@ is($screens->[1]{cells}[0]{label}, 'C', 'short cell line keeps its label');
 my $clockScreens = parseScreensConfig("clock\n---\nsensor.a | A\n");
 is(scalar @$clockScreens, 2, 'clock and quadrant screens');
 is($clockScreens->[0]{type}, 'clock', 'clock screen type');
-is(scalar @{ $clockScreens->[0]{cells} }, 0, 'clock has no quadrant cells');
+is(scalar @{ $clockScreens->[0]{cells} }, 0, 'legacy clock without cells stays empty');
 is($clockScreens->[1]{type}, 'quadrants', 'quadrant screen type');
+
+my $clockCells = parseScreensConfig(<<'EOF');
+clock
+sensor.power | Huidig verbruik | W | 0
+sensor.solar | Huidige zonneopbrengst | W | 0
+sensor.ignored | Ignored | W | 0
+EOF
+is(scalar @{ $clockCells->[0]{cells} }, 2, 'clock accepts at most two fields');
+is($clockCells->[0]{cells}[0]{entity}, 'sensor.power', 'clock first field entity');
+is($clockCells->[0]{cells}[0]{label}, 'Huidig verbruik', 'clock usage label');
+is($clockCells->[0]{cells}[0]{unit}, 'W', 'clock usage unit');
+is($clockCells->[0]{cells}[0]{decimals}, 0, 'clock usage decimals');
+is($clockCells->[0]{cells}[1]{entity}, 'sensor.solar', 'clock second field entity');
+is($clockCells->[0]{cells}[1]{label}, 'Huidige zonneopbrengst', 'clock solar label');
+my $clockVirtual = parseScreensConfig(<<'EOF');
+clock
+virtual.price_advice | Stroom | | 0
+virtual.current_cost | Kosten nu | | 2
+virtual.cheap_countdown | Cheap power | min | 0
+sensor.power | Huidig verbruik | W | 0
+EOF
+is(scalar @{ $clockVirtual->[0]{cells} }, 1, 'structured virtual cells are rejected on clock');
+is($clockVirtual->[0]{cells}[0]{entity}, 'sensor.power', 'normal clock cell survives virtual rejection');
 
 my $modeScreens = parseScreensConfig(<<'EOF');
 quadrants
@@ -76,6 +100,152 @@ is(scalar @{ $modeScreens->[1]{cells} }, 1, 'wattson accepts one power cell');
 is($modeScreens->[2]{type}, 'energy', 'energy screen type');
 is(scalar @{ $modeScreens->[2]{cells} }, 4, 'energy accepts four role cells');
 is($modeScreens->[2]{cells}[3]{label}, 'Buiten', 'energy fourth cell is temperature');
+is(join(',', map { $_->{label} } @{ $modeScreens->[2]{cells} }),
+    'Stroom,Gas,Saldo,Buiten',
+    'energy keeps left primary, right primary, balance, temperature order');
+
+open my $forecastFh, '<', 'examples/forecast.conf' or die $!;
+my $forecastText = do { local $/; <$forecastFh> };
+close $forecastFh;
+my $forecastScreens = parseScreensConfig($forecastText);
+is(scalar @$forecastScreens, 2, 'actionable default has clock and one price screen');
+is($forecastScreens->[0]{type}, 'clock', 'forecast default starts with clock');
+is(scalar @{ $forecastScreens->[0]{cells} }, 2, 'forecast default clock has two fields');
+is($forecastScreens->[0]{cells}[0]{entity}, 'sensor.electricity_meter_power_consumption',
+    'default clock shows current consumption');
+is($forecastScreens->[0]{cells}[0]{label}, 'Huidig verbruik', 'default clock usage label is Dutch');
+is($forecastScreens->[0]{cells}[0]{unit}, 'W', 'default clock usage is watts');
+is($forecastScreens->[0]{cells}[0]{decimals}, 0, 'default clock usage has whole watts');
+is($forecastScreens->[0]{cells}[1]{entity}, 'sensor.electricity_meter_power_production',
+    'default clock shows current solar production');
+is($forecastScreens->[0]{cells}[1]{label}, 'Huidige zonneopbrengst', 'default clock solar label is Dutch');
+is($forecastScreens->[0]{cells}[1]{unit}, 'W', 'default clock solar production is watts');
+is($forecastScreens->[0]{cells}[1]{decimals}, 0, 'default clock solar production has whole watts');
+is(scalar @{ $forecastScreens->[1]{cells} }, 4, 'forecast action screen has four cells');
+is($forecastScreens->[1]{cells}[0]{entity}, 'virtual.price_advice',
+    'forecast action screen uses new advice cell');
+is($forecastScreens->[1]{cells}[1]{entity},
+    'sensor.meterkast_energy_price_forecast_eu_nl_current_retail_price',
+    'actionable default includes the current retail price');
+is($forecastScreens->[1]{cells}[1]{unit}, '', 'forecast price unit comes from HA');
+is($forecastScreens->[1]{cells}[1]{decimals}, 4, 'forecast price uses four decimals');
+is($forecastScreens->[1]{cells}[2]{entity}, 'sensor.electricity_meter_power_consumption',
+    'actionable default replaces active tariff with current usage');
+is($forecastScreens->[1]{cells}[2]{label}, 'Huidig gebruik',
+    'current usage has a Dutch label');
+is($forecastScreens->[1]{cells}[2]{unit}, 'W',
+    'current usage is displayed in watts');
+is($forecastScreens->[1]{cells}[2]{decimals}, 0,
+    'current usage defaults to whole watts');
+is($forecastScreens->[1]{cells}[3]{entity}, 'virtual.current_cost',
+    'actionable default includes current usage cost');
+is($forecastScreens->[1]{cells}[3]{label}, 'Kosten nu',
+    'current usage cost has a Dutch actionable label');
+is($forecastScreens->[1]{cells}[3]{decimals}, 2,
+    'current usage cost uses two decimals');
+is($forecastScreens->[1]{cells}[3]{unit}, '',
+    'current usage cost supplies its localized unit');
+
+open my $forecastAllFh, '<', 'examples/forecast-all.conf' or die $!;
+my $forecastAllText = do { local $/; <$forecastAllFh> };
+close $forecastAllFh;
+my $forecastAllScreens = parseScreensConfig($forecastAllText);
+is(scalar @$forecastAllScreens, 18, 'full forecast example has eighteen screens');
+is($forecastAllScreens->[0]{type}, 'clock', 'full forecast example starts with clock');
+my @expectedForecastEntities = qw(
+    binary_sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_active
+    binary_sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_active_retail
+    binary_sensor.meterkast_energy_price_forecast_eu_nl_combined_window_active
+    binary_sensor.meterkast_energy_price_forecast_eu_nl_greenest_window_active
+    binary_sensor.meterkast_energy_price_forecast_eu_nl_published_prices_missing
+    sensor.daily_power_production
+    sensor.electricity_meter_active_tariff
+    sensor.electricity_meter_current_phase_l1
+    sensor.electricity_meter_current_phase_l2
+    sensor.electricity_meter_current_phase_l3
+    sensor.electricity_meter_energy_consumption_tarif_1
+    sensor.electricity_meter_energy_consumption_tarif_2
+    sensor.electricity_meter_energy_production_tarif_1
+    sensor.electricity_meter_energy_production_tarif_2
+    sensor.electricity_meter_power_consumption
+    sensor.electricity_meter_power_consumption_phase_l1
+    sensor.electricity_meter_power_consumption_phase_l2
+    sensor.electricity_meter_power_consumption_phase_l3
+    sensor.electricity_meter_power_production
+    sensor.electricity_meter_power_production_phase_l1
+    sensor.electricity_meter_power_production_phase_l2
+    sensor.electricity_meter_power_production_phase_l3
+    sensor.electricity_meter_voltage_phase_l1
+    sensor.electricity_meter_voltage_phase_l2
+    sensor.electricity_meter_voltage_phase_l3
+    sensor.electricity_meter_voltage_sags_phase_l1
+    sensor.electricity_meter_voltage_sags_phase_l2
+    sensor.electricity_meter_voltage_sags_phase_l3
+    sensor.electricity_meter_voltage_swells_phase_l1
+    sensor.electricity_meter_voltage_swells_phase_l2
+    sensor.electricity_meter_voltage_swells_phase_l3
+    sensor.energy_grid_electricity_meter_power_consumption_electricity_meter_power_production_net_power
+    sensor.meterkast_energy_price_forecast_eu_nl_allowed_horizon
+    sensor.meterkast_energy_price_forecast_eu_nl_api_key_status
+    sensor.meterkast_energy_price_forecast_eu_nl_cheaper_day_decision
+    sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_average_price
+    sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_average_retail_price
+    sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_end
+    sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_end_retail
+    sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_remaining
+    sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_start
+    sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_start_retail
+    sensor.meterkast_energy_price_forecast_eu_nl_co2_forecast_series
+    sensor.meterkast_energy_price_forecast_eu_nl_combined_score_now
+    sensor.meterkast_energy_price_forecast_eu_nl_combined_window_end
+    sensor.meterkast_energy_price_forecast_eu_nl_combined_window_start
+    sensor.meterkast_energy_price_forecast_eu_nl_current_co2_intensity
+    sensor.meterkast_energy_price_forecast_eu_nl_current_price
+    sensor.meterkast_energy_price_forecast_eu_nl_current_retail_price
+    sensor.meterkast_energy_price_forecast_eu_nl_forecast_accuracy
+    sensor.meterkast_energy_price_forecast_eu_nl_forecast_quality
+    sensor.meterkast_energy_price_forecast_eu_nl_greenest_window_average_co2
+    sensor.meterkast_energy_price_forecast_eu_nl_greenest_window_end
+    sensor.meterkast_energy_price_forecast_eu_nl_greenest_window_remaining
+    sensor.meterkast_energy_price_forecast_eu_nl_greenest_window_start
+    sensor.meterkast_energy_price_forecast_eu_nl_last_api_update
+    sensor.meterkast_energy_price_forecast_eu_nl_price_forecast_series
+    sensor.meterkast_energy_price_forecast_eu_nl_price_source
+    sensor.meterkast_energy_price_forecast_eu_nl_used_horizon
+);
+my @fullForecastEntities;
+my $fullAdviceCells = 0;
+my $maxQuadrantCells = 0;
+for my $screen (@$forecastAllScreens) {
+    next unless $screen->{type} eq 'quadrants';
+    my $cellCount = scalar @{ $screen->{cells} };
+    $maxQuadrantCells = $cellCount if $cellCount > $maxQuadrantCells;
+    for my $cell (@{ $screen->{cells} }) {
+        $fullAdviceCells++ if $cell->{entity} eq 'virtual.price_advice';
+        push @fullForecastEntities, $cell->{entity}
+            if $cell->{entity} =~ /^(?:sensor|binary_sensor)\./;
+    }
+}
+ok($maxQuadrantCells <= 4, 'full forecast screens never exceed four cells');
+is($fullAdviceCells, 1, 'full forecast example adds one localized advice cell');
+is_deeply([sort @fullForecastEntities], \@expectedForecastEntities,
+    'all 59 supplied entities are active exactly once in the full example');
+
+my $restrictedAdvice = parseScreensConfig(
+    "wattson\nvirtual.price_advice | Stroom | | 0\n---\nenergy\nvirtual.price_advice | Stroom | | 0\n"
+);
+is(scalar @{ $restrictedAdvice->[0]{cells} }, 0,
+    'price advice is rejected on wattson');
+is(scalar @{ $restrictedAdvice->[1]{cells} }, 0,
+    'price advice is rejected on energy');
+
+my $restrictedCost = parseScreensConfig(
+    "wattson\nvirtual.current_cost | Kosten nu | | 2\n---\nenergy\nvirtual.current_cost | Kosten nu | | 2\n"
+);
+is(scalar @{ $restrictedCost->[0]{cells} }, 0,
+    'current cost is rejected on wattson');
+is(scalar @{ $restrictedCost->[1]{cells} }, 0,
+    'current cost is rejected on energy');
 
 is(colorForValue(20, 33, 66), 'green', 'green below low');
 is(colorForValue(50, 33, 66), 'orange', 'orange between');
@@ -85,12 +255,24 @@ is(colorForValue(undef, 33, 66), undef, 'no value no color');
 is(colorForValue(10, 33, undef), 'green', 'single low green');
 is(colorForValue(40, 33, undef), 'red', 'single low red');
 
+is(relativePriceLevel(0), 0, 'relative price accepts expensive zero');
+is(relativePriceLevel(50), 50, 'relative price accepts midpoint');
+is(relativePriceLevel(100), 100, 'relative price accepts cheap hundred');
+is(relativePriceLevel('65'), 65, 'relative price accepts a numeric HA string');
+is(relativePriceLevel('65.5'), 65.5, 'relative price preserves fractions');
+ok(!defined relativePriceLevel(-1), 'relative price rejects below zero');
+ok(!defined relativePriceLevel(101), 'relative price rejects above hundred');
+ok(!defined relativePriceLevel('unknown'), 'relative price rejects unknown');
+ok(!defined relativePriceLevel([]), 'relative price rejects malformed input');
+
 is(backgroundColorForValue(0, 30, 70), 'red', 'background red at zero');
 is(backgroundColorForValue(30, 30, 70), 'red', 'background red at red threshold');
 is(backgroundColorForValue(50, 30, 70), 'orange', 'background orange between thresholds');
 is(backgroundColorForValue(70, 30, 70), 'green', 'background green at green threshold');
 is(backgroundColorForValue(100, 30, 70), 'green', 'background green at hundred');
 is(backgroundColorForValue('unknown', 30, 70), undef, 'background unavailable sensor');
+ok(!defined backgroundColorForValue(-1, 30, 70), 'background rejects below zero');
+ok(!defined backgroundColorForValue(101, 30, 70), 'background rejects above hundred');
 is(backgroundColorForValue(50, 70, 30), undef, 'background invalid threshold order');
 
 my $level = wattsonLevelForValue(200, 300, 3000);
@@ -114,14 +296,38 @@ is(wattsonLevelForValue(500, undef, undef)->{color}, 'cyan', 'wattson default th
 is(wattsonLevelForValue(500, 3000, 300), undef, 'wattson invalid threshold order');
 is(wattsonLevelForValue('unknown', 300, 3000), undef, 'wattson unavailable value');
 
+# Keep the semantic sequence stable when the Lua palette or gauge geometry
+# changes. The renderer maps these names to its modern RGBA colors.
+my @wattsonValues = (200, 301, 1650, 2999, 3000);
+my @wattsonLevels = map { wattsonLevelForValue($_, 300, 3000) } @wattsonValues;
+is(join(',', map { $_->{band} } @wattsonLevels), '0,1,2,3,4',
+    'wattson semantic band sequence remains zero through four');
+is(join(',', map { $_->{color} } @wattsonLevels),
+    'blue,cyan,purple,magenta,red',
+    'wattson semantic color sequence remains synchronized');
+
 my $cell = { unit => '', decimals => 1, low => undef, high => undef };
 my $f = formatValue({ state => '12.34', attributes => { unit_of_measurement => 'W' } }, $cell);
-is($f->{value}, '12.3', 'numeric formatted');
+is($f->{value}, '12,3', 'numeric formatted');
 is($f->{unit}, 'W', 'unit from attributes');
 ok($f->{ok}, 'ok flag');
+my $commaCell = { unit => '', decimals => 4, low => undef, high => undef };
+is(formatValue({ state => '0.1234', attributes => {} }, $commaCell)->{value},
+    '0,1234', 'Dutch decimal comma is used for numeric display');
+$commaCell->{decimals} = 2;
+is(formatValue({ state => '-0.5', attributes => {} }, $commaCell)->{value},
+    '-0,50', 'Dutch decimal comma preserves negative values');
 is(formatValue(undef, $cell)->{value}, '--', 'missing state placeholder');
 is(formatValue({ state => 'unavailable' }, $cell)->{ok}, 0, 'unavailable not ok');
 is(formatValue({ state => 'on' }, $cell)->{value}, 'on', 'text state passed through');
+for my $badAttributes ([], 'broken', 42) {
+    my $formatted = formatValue({ state => '12.34', attributes => $badAttributes }, $cell);
+    is($formatted->{value}, '12,3', 'malformed attributes do not abort formatting');
+    is($formatted->{unit}, '', 'malformed attributes do not invent a unit');
+}
+my $malformedRaw = formatValue({ state => [], attributes => {} }, $cell);
+is($malformedRaw->{value}, '--', 'non-scalar HA state uses the placeholder');
+is($malformedRaw->{ok}, 0, 'non-scalar HA state is not ok');
 
 my ($url, $token, $mode) = resolveHAConfig('', '', { SUPERVISOR_TOKEN => 'abc' });
 is($url, 'http://supervisor/core', 'supervisor url');
@@ -150,17 +356,204 @@ my $state = {
 my $cd = cheapCountdown($state, timegm(0, 20, 0, 20, 11, 2026));
 is($cd->{color}, 'red', 'countdown red while expensive');
 is($cd->{minutes}, 10, 'minutes until next green block');
+is($cd->{window_start}, timegm(0, 30, 0, 20, 11, 2026),
+    'expensive series includes the next green window start');
 
 $cd = cheapCountdown($state, timegm(0, 10, 0, 20, 11, 2026));
 is($cd->{color}, 'orange', 'countdown orange while medium');
 is($cd->{minutes}, 20, 'minutes from orange to green');
+is($cd->{window_start}, timegm(0, 30, 0, 20, 11, 2026),
+    'orange series also includes the next green window start');
 
 $cd = cheapCountdown($state, timegm(0, 35, 0, 20, 11, 2026));
 is($cd->{color}, 'green', 'countdown green while cheap');
 is($cd->{minutes}, 25, 'minutes until green block ends');
+is($cd->{window_end}, timegm(0, 0, 1, 20, 11, 2026),
+    'cheap series includes the contiguous green run end');
 
 ok(!defined cheapCountdown($state, timegm(0, 0, 5, 20, 11, 2026)), 'no current interval');
 ok(!defined cheapCountdown(undef, timegm(0, 0, 0, 20, 11, 2026)), 'no state');
 ok(!defined cheapCountdown({ attributes => {} }, timegm(0, 0, 0, 20, 11, 2026)), 'no series');
+ok(!defined cheapCountdown({ attributes => [] }, timegm(0, 0, 0, 20, 11, 2026)),
+    'malformed series attributes fall back safely');
+my $singlePointState = {
+    attributes => {
+        raw_today => [
+            { start => '2026-12-20T00:00:00Z', end => '2026-12-20T01:00:00Z', value => 99 },
+        ],
+    },
+};
+ok(!defined cheapCountdown($singlePointState, timegm(0, 20, 0, 20, 11, 2026)),
+    'one price point cannot invent cheap advice');
+my $flatSeriesState = {
+    attributes => {
+        raw_today => [
+            { start => '2026-12-20T00:00:00Z', end => '2026-12-20T00:30:00Z', value => 5 },
+            { start => '2026-12-20T00:30:00Z', end => '2026-12-20T01:00:00Z', value => 5 },
+        ],
+    },
+};
+ok(!defined cheapCountdown($flatSeriesState, timegm(0, 20, 0, 20, 11, 2026)),
+    'a flat series has no measurable cheap window');
+ok(!defined priceAdvice({}, timegm(0, 20, 0, 20, 11, 2026), {}, $singlePointState),
+    'single-point series produces no price advice');
+
+sub haState {
+    my ($value) = @_;
+    return { state => $value, attributes => {} };
+}
+
+sub unitState {
+    my ($value, $unit) = @_;
+    return { state => $value, attributes => { unit_of_measurement => $unit } };
+}
+
+is(currentUsageCost(unitState('2000', 'W'), unitState('0.25', 'EUR/kWh')),
+    0.5, '2000 W at 0.25 EUR/kWh costs 0.50 EUR per hour');
+is(currentUsageCost(unitState('2', 'kW'), unitState('0.25', 'EUR/kWh')),
+    0.5, 'kW consumption is normalized to watts');
+is(currentUsageCost(unitState('0', 'W'), unitState('0.25', 'EUR/kWh')),
+    0, 'zero consumption has a valid zero cost');
+is(currentUsageCost(unitState('2000', 'W'), unitState('-0.25', 'EUR/kWh')),
+    -0.5, 'negative retail prices remain visible as credits');
+ok(!defined currentUsageCost(undef, unitState('0.25', 'EUR/kWh')),
+    'missing power state has no cost fallback value');
+ok(!defined currentUsageCost(unitState('unknown', 'W'), unitState('0.25', 'EUR/kWh')),
+    'unknown power state has no cost fallback value');
+ok(!defined currentUsageCost(unitState('2000', ''), unitState('0.25', 'EUR/kWh')),
+    'missing power unit is not guessed');
+ok(!defined currentUsageCost(unitState('2000', 'V'), unitState('0.25', 'EUR/kWh')),
+    'wrong power unit is rejected');
+ok(!defined currentUsageCost(unitState('-1', 'W'), unitState('0.25', 'EUR/kWh')),
+    'negative consumption is rejected');
+ok(!defined currentUsageCost(unitState('2000', 'W'), unitState('0.25', 'EUR/MWh')),
+    'wrong retail price unit is rejected');
+ok(!defined currentUsageCost(unitState('2000', 'W'), unitState('unavailable', 'EUR/kWh')),
+    'unavailable retail price has no cost fallback value');
+ok(!defined currentUsageCost({ state => [], attributes => {} }, unitState('0.25', 'EUR/kWh')),
+    'malformed power state has no cost fallback value');
+
+my $ids = forecastEntityIds('sensor.meterkast_energy_price_forecast_eu_nl_price_forecast_series');
+is($ids->{market_active}, 'binary_sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_active',
+    'forecast market active entity default');
+is($ids->{retail_start}, 'sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_start_retail',
+    'forecast retail start entity default');
+is($ids->{market_remaining}, 'sensor.meterkast_energy_price_forecast_eu_nl_cheapest_window_remaining',
+    'forecast remaining entity default');
+is($ids->{price_level}, 'sensor.meterkast_energy_price_forecast_eu_nl_combined_score_now',
+    'forecast derives the relative cheapness score');
+is(forecastRetailPriceEntity('sensor.meterkast_energy_price_forecast_eu_nl_price_forecast_series'),
+    'sensor.meterkast_energy_price_forecast_eu_nl_current_retail_price',
+    'forecast derives the current retail price entity');
+is(forecastRetailPriceEntity('sensor.unrelated'), '',
+    'unrelated forecast entity has no retail price entity');
+is_deeply(forecastEntityIds('sensor.unrelated'), {}, 'unrelated forecast entity has no derived IDs');
+{
+    no warnings 'once';
+    is($Plugins::HAQuadrant::Util::VIRTUAL_PRICE_ADVICE, 'virtual.price_advice',
+        'new advice cell keeps legacy countdown separate');
+    is($Plugins::HAQuadrant::Util::VIRTUAL_CURRENT_COST, 'virtual.current_cost',
+        'current cost has its own virtual cell');
+}
+
+my $adviceNow = timegm(0, 0, 12, 20, 11, 2026);
+my %adviceStates;
+$adviceStates{$ids->{retail_active}} = haState('off');
+$adviceStates{$ids->{retail_start}} = haState('2026-12-20T13:30:00+01:00');
+$adviceStates{$ids->{retail_end}} = haState('2026-12-20T14:30:00+01:00');
+my $advice = priceAdvice(\%adviceStates, $adviceNow, $ids);
+is($advice->{advice}, 'expensive', 'retail upcoming window is expensive now');
+is($advice->{minutes}, 30, 'retail countdown uses timezone-correct start');
+is($advice->{source_mode}, 'retail', 'complete retail window is preferred');
+is($advice->{color}, 'red', 'expensive advice is red');
+is($advice->{window_start}, timegm(0, 30, 12, 20, 11, 2026),
+    'retail start epoch includes +01 offset');
+
+$adviceStates{$ids->{retail_active}} = haState('on');
+$adviceStates{$ids->{retail_start}} = haState('2026-12-20T12:30:00+01:00');
+$adviceStates{$ids->{retail_end}} = haState('2026-12-20T13:30:00+01:00');
+$advice = priceAdvice(\%adviceStates, $adviceNow, $ids);
+is($advice->{advice}, 'cheap', 'active retail window is cheap');
+is($advice->{minutes}, 30, 'active retail countdown uses its end timestamp');
+is($advice->{color}, 'green', 'cheap advice is green');
+
+for my $key (qw(retail_active retail_start retail_end)) {
+    delete $adviceStates{$ids->{$key}};
+}
+$adviceStates{$ids->{market_active}} = haState('off');
+$adviceStates{$ids->{market_start}} = haState('2026-12-20T13:00:00Z');
+$adviceStates{$ids->{market_end}} = haState('2026-12-20T14:00:00Z');
+$advice = priceAdvice(\%adviceStates, $adviceNow, $ids);
+is($advice->{source_mode}, 'market', 'market is fallback when retail is missing');
+is($advice->{minutes}, 60, 'market fallback counts to its start');
+
+$adviceStates{$ids->{market_active}} = haState('on');
+$adviceStates{$ids->{market_start}} = haState('2026-12-20T11:30:00Z');
+$adviceStates{$ids->{market_end}} = haState('2026-12-20T12:45:00Z');
+$adviceStates{$ids->{market_remaining}} = haState('20');
+$advice = priceAdvice(\%adviceStates, $adviceNow, $ids);
+is($advice->{minutes}, 45, 'known end timestamp wins over stale remaining sensor');
+
+delete $adviceStates{$ids->{market_start}};
+$advice = priceAdvice(\%adviceStates, $adviceNow, $ids);
+is($advice->{advice}, 'cheap', 'binary active plus a known end supports cheap fallback');
+is($advice->{minutes}, 45, 'known end wins when the start timestamp is missing');
+is($advice->{window_end}, timegm(0, 45, 12, 20, 11, 2026),
+    'binary fallback preserves the valid end boundary');
+
+delete $adviceStates{$ids->{market_end}};
+$advice = priceAdvice(\%adviceStates, $adviceNow, $ids);
+is($advice->{advice}, 'cheap', 'binary active plus remaining supports cheap fallback');
+is($advice->{minutes}, 20, 'remaining sensor is used when end is missing');
+ok(!defined $advice->{window_end}, 'missing end does not invent a boundary');
+
+$adviceStates{$ids->{market_active}} = haState('off');
+delete $adviceStates{$ids->{market_remaining}};
+ok(!defined priceAdvice(\%adviceStates, $adviceNow, $ids),
+    'inactive binary without start does not invent a countdown');
+
+$adviceStates{$ids->{market_active}} = haState('on');
+$adviceStates{$ids->{market_start}} = haState('2026-12-20T10:00:00Z');
+$adviceStates{$ids->{market_end}} = haState('2026-12-20T11:00:00Z');
+ok(!defined priceAdvice(\%adviceStates, $adviceNow, $ids),
+    'past window is stale rather than cheap now');
+
+$adviceStates{$ids->{market_start}} = haState('not-a-time');
+$adviceStates{$ids->{market_end}} = haState('unknown');
+ok(!defined priceAdvice(\%adviceStates, $adviceNow, $ids),
+    'malformed direct values fall back safely');
+
+my %conflictStates;
+$conflictStates{$ids->{retail_active}} = haState('off');
+$conflictStates{$ids->{retail_start}} = haState('2026-12-20T13:30:00+01:00');
+$conflictStates{$ids->{retail_end}} = haState('2026-12-20T14:30:00+01:00');
+$conflictStates{$ids->{market_active}} = haState('on');
+$conflictStates{$ids->{market_start}} = haState('2026-12-20T11:30:00Z');
+$conflictStates{$ids->{market_end}} = haState('2026-12-20T12:45:00Z');
+my $conflictAdvice = priceAdvice(\%conflictStates, $adviceNow, $ids);
+is($conflictAdvice->{source_mode}, 'retail',
+    'complete retail window wins even when the market window is active');
+is($conflictAdvice->{advice}, 'expensive',
+    'retail preference deliberately waits for the retail cheap window');
+is($conflictAdvice->{minutes}, 30,
+    'retail preference keeps the retail countdown in a conflict');
+
+$advice = priceAdvice({}, timegm(0, 20, 0, 20, 11, 2026), $ids, $state);
+is($advice->{source_mode}, 'series', 'legacy series remains a fallback');
+is($advice->{advice}, 'expensive', 'legacy expensive band maps to advice');
+is($advice->{color}, 'red', 'legacy red band keeps its price color');
+is($advice->{minutes}, 10, 'legacy countdown minutes are preserved');
+is($advice->{window_start}, timegm(0, 30, 0, 20, 11, 2026),
+    'series advice exposes the next cheap window start');
+$advice = priceAdvice({}, timegm(0, 10, 0, 20, 11, 2026), $ids, $state);
+is($advice->{advice}, 'expensive', 'legacy orange band still means wait');
+is($advice->{color}, 'orange', 'legacy orange band preserves medium price color');
+is($advice->{legacy_band}, 'orange', 'legacy band remains available to callers');
+$advice = priceAdvice({}, timegm(0, 35, 0, 20, 11, 2026), $ids, $state);
+is($advice->{advice}, 'cheap', 'legacy green band maps to cheap advice');
+is($advice->{color}, 'green', 'legacy green band keeps its cheap color');
+is($advice->{minutes}, 25, 'legacy cheap remaining minutes are preserved');
+is($advice->{window_end}, timegm(0, 0, 1, 20, 11, 2026),
+    'series advice exposes the cheap window end');
 
 done_testing();

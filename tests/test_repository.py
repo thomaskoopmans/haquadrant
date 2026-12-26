@@ -300,6 +300,24 @@ class RepositoryTest(unittest.TestCase):
                     element.findtext("sha"),
                     hashlib.sha1(artifact.read_bytes()).hexdigest(),
                 )
+                titles = {
+                    item.get("lang"): item.text
+                    for item in element.findall("title")
+                }
+                descriptions = {
+                    item.get("lang"): item.text
+                    for item in element.findall("desc")
+                }
+                self.assertEqual(titles.get("NL"), renderer.TITLE_NL)
+                self.assertEqual(descriptions.get("NL"), renderer.DESCRIPTION_NL)
+
+            details_titles = {
+                item.get("lang"): item.text
+                for item in root.findall("./details/title")
+            }
+            self.assertEqual(
+                details_titles.get("NL"), renderer.REPOSITORY_TITLE_NL
+            )
 
     def test_preflight_reads_child_elements_and_legacy_attributes(self):
         official = ET.fromstring(
@@ -406,8 +424,52 @@ class RepositoryTest(unittest.TestCase):
                 preflight.check_repository()
             self.assertEqual(request.call_count, 3)
 
+    def test_plugin_default_matches_actionable_forecast_example(self):
+        plugin = (ROOT / "server-plugin" / "HAQuadrant" / "Plugin.pm").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(
+            r"my \$DEFAULT_CONFIG = <<'EOF';\n(.*?)\nEOF", plugin, re.S
+        )
+        self.assertIsNotNone(match)
+        embedded = match.group(1) + "\n"
+        expected = (ROOT / "examples" / "forecast.conf").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(embedded, expected)
+        self.assertIn("virtual.price_advice", embedded)
+        self.assertIn("virtual.current_cost", embedded)
+        self.assertIn(
+            "sensor.electricity_meter_power_consumption | Huidig gebruik | W | 0",
+            embedded,
+        )
+        self.assertIn(
+            "sensor.electricity_meter_power_consumption | Huidig verbruik | W | 0",
+            embedded,
+        )
+        self.assertIn(
+            "sensor.electricity_meter_power_production | Huidige zonneopbrengst | W | 0",
+            embedded,
+        )
+        self.assertNotIn("sensor.electricity_meter_active_tariff", embedded)
+        self.assertRegex(plugin, r"rotation_seconds\s*=>\s*10,")
+        self.assertRegex(
+            plugin,
+            r"power_entity\s*=>\s*'sensor\.electricity_meter_power_consumption'",
+        )
+        settings = (ROOT / "server-plugin" / "HAQuadrant" / "Settings.pm").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("power_entity", settings)
+        template = (ROOT / "server-plugin" / "HAQuadrant" / "HTML" / "EN" /
+                    "plugins" / "HAQuadrant" / "settings" / "basic.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("pref_power_entity", template)
+
     def test_applet_localization_tokens_are_defined(self):
         strings = {}
+        dutch = {}
         token = None
         strings_path = ROOT / "radio-applet" / "HAQuadrant" / "strings.txt"
         for line in strings_path.read_text(encoding="utf-8").splitlines():
@@ -417,6 +479,8 @@ class RepositoryTest(unittest.TestCase):
                 token = line
             elif line.startswith("\tEN\t"):
                 strings[token] = line.split("\t", 2)[2]
+            elif line.startswith("\tNL\t"):
+                dutch[token] = line.split("\t", 2)[2]
 
         self.assertEqual(strings.get("HA_QUADRANT"), "HA Quadrant")
         self.assertEqual(
@@ -426,16 +490,53 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(
             strings.get("HA_QUADRANT_NEXT_IN"), "%d/%d  next in %ds"
         )
+        price_tokens = {
+            "HA_QUADRANT_PRICE_CHEAP": ("Cheap", "Goedkoop"),
+            "HA_QUADRANT_PRICE_EXPENSIVE": ("Expensive", "Duur"),
+            "HA_QUADRANT_PRICE_REMAINING": ("%d min left", "nog %d min"),
+            "HA_QUADRANT_PRICE_UNTIL": ("in %d min", "over %d min"),
+            "HA_QUADRANT_PRICE_UNKNOWN": ("time unknown", "tijd onbekend"),
+            "HA_QUADRANT_PRICE_FROM": ("from %s", "vanaf %s"),
+            "HA_QUADRANT_PRICE_UNTIL_TIME": ("until %s", "tot %s"),
+        }
+        for token, (english, nl) in price_tokens.items():
+            self.assertEqual(strings.get(token), english, token)
+            self.assertEqual(dutch.get(token), nl, token)
+
+        status_tokens = {
+            "HA_QUADRANT_UNCONFIGURED": (
+                "HAQuadrant: set screens in LMS settings",
+                "HAQuadrant: stel schermen in via de LMS-instellingen",
+            ),
+            "HA_QUADRANT_WAITING": (
+                "HAQuadrant: waiting for data",
+                "HAQuadrant: wachten op gegevens",
+            ),
+        }
+        for token, (english, nl) in status_tokens.items():
+            self.assertEqual(strings.get(token), english, token)
+            self.assertEqual(dutch.get(token), nl, token)
 
         applet_path = ROOT / "radio-applet" / "HAQuadrant" / "HAQuadrantApplet.lua"
         meta_path = ROOT / "radio-applet" / "HAQuadrant" / "HAQuadrantMeta.lua"
         applet = applet_path.read_text(encoding="utf-8")
         meta = meta_path.read_text(encoding="utf-8")
+        all_used_tokens = []
         for source in (applet, meta):
-            for used_token in re.findall(
+            used_tokens = re.findall(
                 r'(?:self|meta):string\("([A-Z0-9_]+)"', source
-            ):
+            )
+            used_tokens += re.findall(
+                r'localeText\(self,\s*"([A-Z0-9_]+)"', source
+            )
+            all_used_tokens.extend(used_tokens)
+            for used_token in used_tokens:
                 self.assertIn(used_token, strings)
+                self.assertIn(used_token, dutch)
+        for token in price_tokens:
+            self.assertIn(token, all_used_tokens, token)
+        for token in status_tokens:
+            self.assertIn(token, all_used_tokens, token)
 
         self.assertIn(
             'self:string("HA_QUADRANT_NEXT_IN", self.screenIndex, count, remaining)',
@@ -443,6 +544,65 @@ class RepositoryTest(unittest.TestCase):
         )
         self.assertNotIn('"Wattson: configure a power sensor"', applet)
         self.assertNotIn('string.format("%d/%d  next in %ds"', applet)
+        self.assertNotIn('"HAQuadrant: set screens in LMS settings"', applet)
+        self.assertNotIn('"HAQuadrant: waiting for data"', applet)
+
+    def test_server_ui_strings_and_metadata_have_dutch_translations(self):
+        strings_path = ROOT / "server-plugin" / "HAQuadrant" / "strings.txt"
+        translations = {"EN": {}, "NL": {}}
+        token = None
+        for line in strings_path.read_text(encoding="utf-8").splitlines():
+            if not line:
+                continue
+            if not line.startswith("\t"):
+                token = line
+            elif line.startswith("\tEN\t"):
+                translations["EN"][token] = line.split("\t", 2)[2]
+            elif line.startswith("\tNL\t"):
+                translations["NL"][token] = line.split("\t", 2)[2]
+
+        template_path = (
+            ROOT / "server-plugin" / "HAQuadrant" / "HTML" / "EN" /
+            "plugins" / "HAQuadrant" / "settings" / "basic.html"
+        )
+        template = template_path.read_text(encoding="utf-8")
+        tokens = set(re.findall(r'"([A-Z0-9_]+)"\s*\|\s*string', template))
+        tokens.update(re.findall(r'title="([A-Z0-9_]+)"', template))
+        tokens.update(re.findall(r'desc="([A-Z0-9_]+)"', template))
+        self.assertIn("PLUGIN_HAQUADRANT", translations["EN"])
+        self.assertIn("PLUGIN_HAQUADRANT_DESC", translations["EN"])
+        tokens.update(("PLUGIN_HAQUADRANT", "PLUGIN_HAQUADRANT_DESC"))
+        for token in tokens:
+            self.assertIn(token, translations["EN"], token)
+            self.assertIn(token, translations["NL"], token)
+            self.assertTrue(translations["NL"][token].strip(), token)
+        for token in translations["EN"]:
+            self.assertIn(token, translations["NL"], token)
+
+        plugin = (ROOT / "server-plugin" / "HAQuadrant" / "Plugin.pm").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("string('PLUGIN_HAQUADRANT')", plugin)
+        self.assertIn("string('PLUGIN_HAQUADRANT_DESC')", plugin)
+        self.assertIn("string('PLUGIN_HAQUADRANT_COST_WARNING')", plugin)
+        self.assertEqual(
+            translations["EN"].get("PLUGIN_HAQUADRANT_COST_WARNING"),
+            "Expensive to continue",
+        )
+        self.assertEqual(
+            translations["NL"].get("PLUGIN_HAQUADRANT_COST_WARNING"),
+            "Duur zo doorgaan",
+        )
+        self.assertIn('<title lang="NL">HA Quadrant-screensaver</title>', plugin)
+        self.assertIn('<desc lang="NL">Vier roteerende schermtypes:', plugin)
+        for hardcoded in (
+            "Home Assistant connection",
+            "Seconds per screen",
+            "Relative cheapness color",
+            "Screen configuration",
+            "Applet installer",
+        ):
+            self.assertNotIn(hardcoded, template)
 
 
 class AppletSourceTest(unittest.TestCase):
@@ -460,10 +620,10 @@ class AppletSourceTest(unittest.TestCase):
         for name in ("pcall", "tonumber", "tostring", "type"):
             pattern = r"(?m)^local\s+" + name + r"\s*=\s*" + name + r"\s*$"
             self.assertRegex(self.applet, pattern)
-        for name in ("tonumber", "tostring", "type"):
+        for name in ("tonumber", "tostring", "type", "pcall"):
             pattern = r"(?m)^local\s+" + name + r"\s*=\s*" + name + r"\s*$"
             self.assertRegex(self.util, pattern)
-        for name in ("math", "string"):
+        for name in ("math", "string", "os"):
             pattern = (
                 r'(?m)^local\s+'
                 + name
@@ -485,8 +645,63 @@ class AppletSourceTest(unittest.TestCase):
     def test_renderer_rectangles_use_inclusive_coordinate_helper(self):
         self.assertNotRegex(self.applet, r"\.filledRectangle\s*\(")
         self.assertIn("Util.fillRect", self.applet)
+        self.assertIn("Util.fillGradient", self.applet)
+        self.assertIn("function _M.fillGradient", self.util)
+        self.assertIn("function _M.mixColor", self.util)
         self.assertIn("rect.x + rect.w - 1", self.util)
         self.assertIn("rect.y + rect.h - 1", self.util)
+
+    def test_fibonacci_fit_helper_preserves_legacy_text_contracts(self):
+        self.assertIn(
+            "local FIBONACCI = { 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144 }",
+            self.util,
+        )
+        self.assertIn("function _M.nextFitSize", self.util)
+        self.assertIn(
+            "Util.nextFitSize(size, minSize, alignParity)", self.applet
+        )
+        # The visual layer must not silently shrink the established text
+        # regions while introducing the new type scale and cards.
+        self.assertIn("math.floor(inner.h * 0.22)", self.applet)
+        self.assertIn("math.floor(inner.h * 0.18)", self.applet)
+        self.assertIn("DESIGN.minFont.quadrantValue", self.applet)
+        self.assertIn("DESIGN.minFont.wattsonValue", self.applet)
+
+    def test_locale_fallback_preserves_missing_tokens(self):
+        self.assertIn("function _M.normalizeText", self.util)
+        self.assertIn("if value == nil then", self.util)
+        self.assertIn("pcall(self.string, self, token, ...)", self.applet)
+        self.assertIn("return Util.normalizeText(value)", self.applet)
+        self.assertIn("if value == nil then", self.applet)
+
+    def test_clock_fields_are_additive_and_legacy_clock_stays_unchanged(self):
+        self.assertIn("text = { x = 0, y = 0, w = w, h = h }", self.util)
+        self.assertIn("function _M.clockFieldRect", self.util)
+        self.assertIn("FONT_BOLD, DESIGN.font.clock, DESIGN.minFont.clock", self.applet)
+        self.assertIn(
+            "self:_drawClock(surf, w, bodyH, background, priceAccent)\n"
+            "        _drawClockFields(self, surf, cells, w, bodyH)",
+            self.applet,
+        )
+        clock = self.applet.split("function _drawClock", 1)[1].split(
+            "local function valueColorForCell", 1
+        )[0]
+        self.assertNotIn("clockField", clock)
+        self.assertIn("Util.cellText(cell, false)", self.applet)
+
+    def test_publishable_ui_has_no_parallel_web_renderer(self):
+        self.assertEqual(
+            set(renderer.APPLET_FILES),
+            {
+                "HAQuadrantApplet.lua",
+                "HAQuadrantMeta.lua",
+                "HAQuadrantUtil.lua",
+                "strings.txt",
+            },
+        )
+        self.assertFalse(
+            any(name.endswith((".html", ".css", ".js")) for name in renderer.APPLET_FILES)
+        )
 
 
 if __name__ == "__main__":

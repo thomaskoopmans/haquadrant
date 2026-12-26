@@ -1,8 +1,47 @@
 HA_QUADRANT
 	EN	HA Quadrant
+	NL	HA Quadrant
 
 HA_QUADRANT_WATTSUN_CONFIG
 	EN	Wattson: configure a power sensor
+	NL	Wattson: configureer een vermogenssensor
+
+HA_QUADRANT_UNCONFIGURED
+	EN	HAQuadrant: set screens in LMS settings
+	NL	HAQuadrant: stel schermen in via de LMS-instellingen
+
+HA_QUADRANT_WAITING
+	EN	HAQuadrant: waiting for data
+	NL	HAQuadrant: wachten op gegevens
 
 HA_QUADRANT_NEXT_IN
 	EN	%d/%d  next in %ds
+	NL	%d/%d  volgende over %ds
+
+HA_QUADRANT_PRICE_CHEAP
+	EN	Cheap
+	NL	Goedkoop
+
+HA_QUADRANT_PRICE_EXPENSIVE
+	EN	Expensive
+	NL	Duur
+
+HA_QUADRANT_PRICE_REMAINING
+	EN	%d min left
+	NL	nog %d min
+
+HA_QUADRANT_PRICE_UNTIL
+	EN	in %d min
+	NL	over %d min
+
+HA_QUADRANT_PRICE_UNKNOWN
+	EN	time unknown
+	NL	tijd onbekend
+
+HA_QUADRANT_PRICE_FROM
+	EN	from %s
+	NL	vanaf %s
+
+HA_QUADRANT_PRICE_UNTIL_TIME
+	EN	until %s
+	NL	tot %s

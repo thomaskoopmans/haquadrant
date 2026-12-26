@@ -30,7 +30,8 @@ oo.class(_M, Applet)
 local FONT_BOLD = "fonts/FreeSansBold.ttf"
 local FONT_REG  = "fonts/FreeSans.ttf"
 local POLL_MS   = 60000
-local FOOTER_H  = 24
+local DESIGN    = Util.design()
+local FOOTER_H  = DESIGN.footerH
 
 local function isOk(v)
     -- JSON numbers decode to Lua numbers, and 0 is truthy in Lua
@@ -47,6 +48,7 @@ function openScreensaver(self)
     self.rotation     = 10
     self.mode         = ""
     self.clockBackground = nil
+    self.priceLevel   = nil
     self.lastSwitchMs = Framework:getTicks()
     self.reqSeq       = 0
     self.fonts        = {}
@@ -178,6 +180,7 @@ function _fetchFromServer(self)
                 self.mode = tostring(data.mode or "")
                 self.clockBackground = (type(data.clock_background) == "string")
                     and data.clock_background or nil
+                self.priceLevel = Util.priceLevel(data.price_level)
                 if self.screenIndex > #self.screens then
                     self.screenIndex = 1
                 end
@@ -238,6 +241,7 @@ function _cleanup(self)
     self.screens     = nil
     self.fonts       = nil
     self.clockBackground = nil
+    self.priceLevel   = nil
     self.reqSeq      = nil
 end
 
@@ -275,7 +279,11 @@ function _drawFitted(self, surf, text, color, rect, fontPath, startSize, minSize
     if text == "" then
         return
     end
+    if not rect or rect.w <= 0 or rect.h <= 0 then
+        return
+    end
     local size = startSize
+    local alignParity = (size % 2 ~= minSize % 2)
     while size >= minSize do
         local font = self:_getFont(fontPath, size)
         if font then
@@ -298,21 +306,150 @@ function _drawFitted(self, surf, text, color, rect, fontPath, startSize, minSize
                 end
             end
         end
-        size = size - 2
+        -- Try an odd Fibonacci start once, then rejoin the legacy even-size
+        -- ladder. The pure helper keeps every legacy candidate available.
+        local nextSize, nextParity = Util.nextFitSize(size, minSize, alignParity)
+        if not nextSize then
+            break
+        end
+        size, alignParity = nextSize, nextParity
     end
 end
 
-function _drawCell(self, surf, cell, rect)
+local function fillSemanticGradient(surf, rect, color, direction, steps)
+    local light = Util.mixColor(color, 0xFFFFFFFF, 0.18)
+    local dark = Util.mixColor(color, 0x000000FF, 0.42)
+    if direction == "h" then
+        return Util.fillGradient(surf, rect, dark, light,
+            steps or DESIGN.space.lg, "h")
+    end
+    return Util.fillGradient(surf, rect, light, dark,
+        steps or DESIGN.space.md, "v")
+end
+
+local function drawCard(surf, rect, accent, fill, background)
+    Util.fillRect(surf, rect, Util.defaultColor("border"))
+    local inner = Util.insetRect(rect, 1)
+    local backgroundColor = type(background) == "number"
+        and background or Util.backgroundRgba(background)
+    if backgroundColor ~= Util.defaultColor("bg") then
+        Util.fillGradient(surf, inner,
+            Util.defaultColor("bg"), backgroundColor, DESIGN.space.xl, "v")
+    else
+        Util.fillRect(surf, inner, fill or Util.defaultColor("panel"))
+    end
+    if accent then
+        fillSemanticGradient(surf, {
+            x = rect.x + 1,
+            y = rect.y + 1,
+            w = math.min(DESIGN.accentWidth, math.max(0, rect.w - 2)),
+            h = math.max(0, rect.h - 2),
+        }, accent, "v", DESIGN.space.md)
+    end
+end
+
+local function localeText(self, token, ...)
+    local ok, value = pcall(self.string, self, token, ...)
+    if not ok then
+        return nil
+    end
+    return Util.normalizeText(value)
+end
+
+local function adviceText(self, cell)
+    local advice = cell.advice
+    if advice ~= "cheap" and advice ~= "expensive" then
+        return nil, nil
+    end
+
+    local value
+    if advice == "cheap" then
+        value = localeText(self, "HA_QUADRANT_PRICE_CHEAP")
+    else
+        value = localeText(self, "HA_QUADRANT_PRICE_EXPENSIVE")
+    end
+    if value == nil then
+        return nil, nil
+    end
+
+    local minutes = tonumber(cell.minutes)
+    local unit
+    if minutes and minutes >= 0 and minutes < 1000000 then
+        minutes = math.floor(minutes + 0.5)
+        if advice == "cheap" then
+            unit = localeText(self, "HA_QUADRANT_PRICE_REMAINING", minutes)
+        else
+            unit = localeText(self, "HA_QUADRANT_PRICE_UNTIL", minutes)
+        end
+    else
+        unit = localeText(self, "HA_QUADRANT_PRICE_UNKNOWN")
+    end
+    if unit == nil then
+        unit = tostring(cell.unit or "")
+    end
+
+    local boundary
+    if advice == "cheap" then
+        boundary = cell.window_end
+    else
+        boundary = cell.window_start
+    end
+    local time = Util.formatWindowTime(boundary)
+    if time ~= "" then
+        local suffix
+        if advice == "cheap" then
+            suffix = localeText(self, "HA_QUADRANT_PRICE_UNTIL_TIME", time)
+        else
+            suffix = localeText(self, "HA_QUADRANT_PRICE_FROM", time)
+        end
+        if suffix ~= nil then
+            unit = unit .. " · " .. suffix
+        end
+    end
+    return value, unit
+end
+
+local function priceBackgroundColor(cells)
+    for index = 1, 4 do
+        local cell = cells[index]
+        if type(cell) == "table" and isOk(cell.ok)
+            and (cell.advice == "cheap" or cell.advice == "expensive")
+            and Util.colorRgba(cell.color) then
+            return cell.color
+        end
+    end
+    return nil
+end
+
+function _drawCell(self, surf, cell, rect, priceBackground)
+    if type(cell) ~= "table" then
+        cell = {}
+    end
     local ok = isOk(cell.ok)
     local valueColor = Util.defaultColor("stale")
+    local accent = Util.defaultColor("stale")
     if ok then
         valueColor = Util.colorRgba(cell.color) or Util.defaultColor("value")
+        accent = Util.colorRgba(cell.color) or Util.defaultColor("accent")
     end
+    local background = priceBackground
+    if not background and ok then
+        background = cell.color
+    end
+    drawCard(surf, Util.cardRect(rect), accent, nil, background)
 
     local label = tostring(cell.label or "")
     local value = tostring(cell.value or "--")
     local unit  = tostring(cell.unit or "")
+    if ok then
+        local adviceValue, adviceUnit = adviceText(self, cell)
+        if adviceValue then
+            value, unit = adviceValue, adviceUnit
+        end
+    end
 
+    -- Keep the legacy text rectangle and ratios as the accessibility
+    -- baseline; the card is an additive visual layer around it.
     local pad = 6
     local inner = {
         x = rect.x + pad,
@@ -327,119 +464,205 @@ function _drawCell(self, surf, cell, rect)
 
     self:_drawFitted(surf, label, Util.defaultColor("label"),
         { x = inner.x, y = inner.y, w = inner.w, h = labelH },
-        FONT_REG, 22, 12)
+        FONT_REG, DESIGN.font.quadrantLabel, DESIGN.minFont.quadrantLabel)
 
     self:_drawFitted(surf, value, valueColor,
         { x = inner.x, y = inner.y + labelH, w = inner.w, h = valueH },
-        FONT_BOLD, 64, 20)
+        FONT_BOLD, DESIGN.font.quadrantValue, DESIGN.minFont.quadrantValue)
 
     if unit ~= "" then
-        self:_drawFitted(surf, unit, Util.defaultColor("label"),
+        local unitColor = Util.defaultColor("label")
+        local unitFont = FONT_REG
+        if ok and isOk(cell.cost_warning) then
+            unitColor = Util.colorRgba("red") or valueColor
+            unitFont = FONT_BOLD
+        end
+        self:_drawFitted(surf, unit, unitColor,
             { x = inner.x, y = inner.y + labelH + valueH, w = inner.w, h = unitH },
-            FONT_REG, 20, 12)
+            unitFont, DESIGN.font.quadrantUnit, DESIGN.minFont.quadrantUnit)
     end
 end
 
-function _drawClock(self, surf, w, h)
+function _drawClock(self, surf, w, h, background, priceAccent)
     local t = os.date("*t")
     -- os.date gives a 24-hour hour value; use minutes only, never seconds.
     local text = Util.formatClock(t.hour, t.min)
-    self:_drawFitted(surf, text, Util.defaultColor("clockText"),
-        { x = 0, y = 0, w = w, h = h }, FONT_BOLD, 120, 48)
+    local layout = Util.clockLayout(w, h)
+    local accent = priceAccent or Util.colorRgba(background)
+    if accent then
+        fillSemanticGradient(surf, layout.topAccent, accent, "h", DESIGN.space.lg)
+    else
+        Util.fillGradient(surf, layout.topAccent,
+            Util.defaultColor("accent"), Util.defaultColor("cyan"),
+            DESIGN.space.lg, "h")
+    end
+    Util.fillRect(surf, layout.bottomAccent, Util.defaultColor("divider"))
+    -- The legacy full-body text rectangle is intentional: it preserves the
+    -- existing large-clock fitting behavior on the Touch.
+    self:_drawFitted(surf, text, Util.defaultColor("clockText"), layout.text,
+        FONT_BOLD, DESIGN.font.clock, DESIGN.minFont.clock)
 end
 
 local function valueColorForCell(cell)
-    if isOk(cell and cell.ok) then
+    if type(cell) == "table" and isOk(cell.ok) then
         return Util.defaultColor("value")
     end
     return Util.defaultColor("stale")
 end
 
+-- Additive clock fields: _drawClock and clockLayout keep their legacy
+-- geometry and font sizes. These fields occupy only the lower empty margin.
+local function _drawClockFields(self, surf, cells, w, h)
+    if type(cells) ~= "table" then
+        return
+    end
+    for index = 1, 2 do
+        local cell = cells[index]
+        local rect = Util.clockFieldRect(index, w, h)
+        if type(cell) == "table" and rect then
+            Util.fillRect(surf, rect.rule, Util.defaultColor("divider"))
+            self:_drawFitted(surf, tostring(cell.label or ""),
+                Util.defaultColor("label"), rect.label,
+                FONT_REG, DESIGN.font.quadrantUnit, DESIGN.minFont.quadrantUnit)
+            self:_drawFitted(surf, Util.cellText(cell, false),
+                valueColorForCell(cell), rect.value,
+                FONT_BOLD, DESIGN.font.quadrantLabel, DESIGN.minFont.quadrantLabel)
+        end
+    end
+end
+
 function _drawWattson(self, surf, cell, w, bodyH)
     if type(cell) ~= "table" then
+        local textRect = { x = 12, y = 80, w = w - 24, h = 60 }
+        -- An additive card surrounds, rather than shrinks, the legacy
+        -- fallback text rectangle and its original fitting behavior.
+        drawCard(surf, {
+            x = DESIGN.space.md,
+            y = DESIGN.space.display,
+            w = math.max(0, w - 2 * DESIGN.space.md),
+            h = DESIGN.space.hero,
+        }, Util.defaultColor("stale"), Util.defaultColor("panel"))
         self:_drawFitted(surf, self:string("HA_QUADRANT_WATTSUN_CONFIG"),
-            Util.defaultColor("energyLabel"),
-            { x = 12, y = 80, w = w - 24, h = 60 }, FONT_BOLD, 28, 20)
+            Util.defaultColor("energyLabel"), textRect,
+            FONT_BOLD, DESIGN.font.fallback, DESIGN.minFont.fallback)
         return
     end
 
+    local accent = Util.colorRgba(cell.color) or Util.defaultColor("accent")
+    fillSemanticGradient(surf, {
+        x = DESIGN.space.lg,
+        y = DESIGN.space.xs,
+        w = DESIGN.space.display,
+        h = DESIGN.space.xs,
+    }, accent, "h", DESIGN.space.lg)
+    -- Keep all three legacy Wattson text rectangles unchanged.
     self:_drawFitted(surf, tostring(cell.label or ""),
         Util.defaultColor("energyLabel"),
-        { x = 12, y = 6, w = w - 24, h = 28 }, FONT_REG, 26, 18)
+        { x = 12, y = 6, w = w - 24, h = 28 },
+        FONT_REG, DESIGN.font.wattsonLabel, DESIGN.minFont.wattsonLabel)
     self:_drawFitted(surf, tostring(cell.value or "--"),
         valueColorForCell(cell),
-        { x = 12, y = 36, w = w - 24, h = 110 }, FONT_BOLD, 112, 64)
+        { x = 12, y = 36, w = w - 24, h = 110 },
+        FONT_BOLD, DESIGN.font.wattsonValue, DESIGN.minFont.wattsonValue)
     self:_drawFitted(surf, tostring(cell.unit or ""),
         Util.defaultColor("energyLabel"),
-        { x = 12, y = 148, w = w - 24, h = 42 }, FONT_BOLD, 34, 24)
+        { x = 12, y = 148, w = w - 24, h = 42 },
+        FONT_BOLD, DESIGN.font.wattsonUnit, DESIGN.minFont.wattsonUnit)
 
     local band = tonumber(cell.band)
     for index = 1, 5 do
-        local rect = Util.wattsonSegmentRect(index, w, bodyH)
+        local rect = Util.wattsonGaugeRect(index, w, bodyH)
         local active = band ~= nil and band == index - 1
-        local color = Util.defaultColor("gaugeOff")
+        Util.fillRect(surf, rect, Util.defaultColor("border"))
         if active then
-            color = Util.colorRgba(cell.color) or Util.defaultColor("value")
+            fillSemanticGradient(surf, Util.insetRect(rect, 1), accent,
+                "h", DESIGN.space.md)
+        else
+            Util.fillRect(surf, Util.insetRect(rect, 1),
+                Util.defaultColor("gaugeOff"))
         end
-        Util.fillRect(surf, rect, color)
     end
 end
 
 function _drawEnergyTile(self, surf, cell, rect, accent)
-    Util.fillRect(surf, rect, Util.defaultColor("energyPanel"))
-    Util.fillRect(surf, { x = rect.x, y = rect.y, w = rect.w, h = 5 }, accent)
+    if type(cell) ~= "table" then
+        cell = { value = "--", ok = 0 }
+    end
+    -- Card geometry is additive; all original text rectangles below remain
+    -- byte-for-byte equivalent to the legacy renderer. Smaller targets keep
+    -- the original tile painting rather than gaining a new overlap.
+    if rect.h < 132 then
+        Util.fillRect(surf, rect, Util.defaultColor("energyPanel"))
+        fillSemanticGradient(surf,
+            { x = rect.x, y = rect.y, w = rect.w, h = 5 },
+            accent, "h", DESIGN.space.lg)
+    else
+        drawCard(surf, Util.cardRect(rect), accent, Util.defaultColor("energyPanel"))
+    end
 
     self:_drawFitted(surf, tostring(cell.label or ""),
         Util.defaultColor("energyLabel"),
         { x = rect.x + 8, y = rect.y + 12, w = rect.w - 16, h = 24 },
-        FONT_BOLD, 22, 16)
+        FONT_BOLD, DESIGN.font.energyLabel, DESIGN.minFont.energyLabel)
     self:_drawFitted(surf, tostring(cell.value or "--"),
         valueColorForCell(cell),
         { x = rect.x + 6, y = rect.y + 38, w = rect.w - 12, h = 60 },
-        FONT_BOLD, 64, 36)
+        FONT_BOLD, DESIGN.font.energyValue, DESIGN.minFont.energyValue)
     self:_drawFitted(surf, tostring(cell.unit or ""),
         Util.defaultColor("energyLabel"),
         { x = rect.x + 8, y = rect.y + 102, w = rect.w - 16, h = 24 },
-        FONT_REG, 22, 16)
+        FONT_REG, DESIGN.font.energyUnit, DESIGN.minFont.energyUnit)
 end
 
 function _drawEnergy(self, surf, cells, w, h)
     local layout = Util.energyLayout(w, h)
     Util.fillRect(surf, layout.top, Util.defaultColor("energyPanelAlt"))
+    if h >= 272 then
+        Util.fillRect(surf, {
+            x = 0, y = layout.top.h - 1, w = w, h = 1,
+        }, Util.defaultColor("divider"))
+    end
 
     local t = os.date("*t")
     self:_drawFitted(surf, Util.formatClock(t.hour, t.min),
-        Util.defaultColor("clockText"), layout.clock, FONT_BOLD, 32, 24, "left")
+        Util.defaultColor("clockText"), layout.clock,
+        FONT_BOLD, DESIGN.font.energyClock, DESIGN.minFont.energyClock, "left")
 
     local temperature = cells[4]
     if temperature then
         self:_drawFitted(surf, Util.cellText(temperature, false),
             valueColorForCell(temperature), layout.temperature,
-            FONT_BOLD, 26, 20, "right")
+            FONT_BOLD, DESIGN.font.energyTemperature,
+            DESIGN.minFont.energyTemperature, "right")
     end
 
     local empty = { value = "--", ok = 0 }
+    -- Keep the original positional accents and role order. These colors do
+    -- not assign entity domains; solar and other helpers remain valid here.
     self:_drawEnergyTile(surf, cells[1] or empty, layout.tile1,
         Util.defaultColor("electric"))
     self:_drawEnergyTile(surf, cells[2] or empty, layout.tile2,
         Util.defaultColor("gas"))
 
     local balance = layout.balance
-    Util.fillRect(surf, balance, Util.defaultColor("energyBorder"))
-    Util.fillRect(surf, {
-        x = balance.x + 2,
-        y = balance.y + 2,
-        w = balance.w - 4,
-        h = balance.h - 4,
-    }, Util.defaultColor("energyPanelAlt"))
-    local balanceCell = cells[3]
-    if balanceCell then
-        self:_drawFitted(surf, Util.cellText(balanceCell, true),
-            valueColorForCell(balanceCell),
-            { x = balance.x + 8, y = balance.y + 4,
-              w = balance.w - 16, h = balance.h - 8 },
-            FONT_BOLD, 28, 20)
+    if h < 272 then
+        Util.fillRect(surf, balance, Util.defaultColor("energyBorder"))
+        Util.fillRect(surf, {
+            x = balance.x + 2, y = balance.y + 2,
+            w = balance.w - 4, h = balance.h - 4,
+        }, Util.defaultColor("energyPanelAlt"))
+    else
+        drawCard(surf, Util.cardRect(balance), Util.defaultColor("accent"),
+            Util.defaultColor("energyPanelAlt"))
     end
+    local balanceCell = type(cells[3]) == "table" and cells[3] or empty
+    -- Preserve the original combined balance text and fitting rectangle,
+    -- including the same placeholder used by missing primary tiles.
+    self:_drawFitted(surf, Util.cellText(balanceCell, true),
+        valueColorForCell(balanceCell),
+        { x = balance.x + 8, y = balance.y + 4,
+          w = balance.w - 16, h = balance.h - 8 },
+        FONT_BOLD, DESIGN.font.balance, DESIGN.minFont.balance)
 end
 
 function _drawOnScreen(self, surf)
@@ -456,7 +679,7 @@ function _drawOnScreen(self, surf)
         end
     end
 
-    local screens = self.screens or {}
+    local screens = type(self.screens) == "table" and self.screens or {}
     local count = #screens
     local screen = nil
     if count > 0 then
@@ -476,24 +699,50 @@ function _drawOnScreen(self, surf)
     local background = nil
     if isClock then
         background = self.clockBackground
-    elseif isWattson and cells[1] then
+    elseif isWattson and type(cells[1]) == "table" then
         background = cells[1].color
     end
-    Util.fillRect(surf, { x = 0, y = 0, w = w, h = h },
-        Util.backgroundRgba(background))
+    local priceAccent, priceBackground
+    if isClock or (not isWattson and not isEnergy) then
+        priceAccent, priceBackground = Util.priceColors(self.priceLevel)
+    end
+    local backgroundRect = { x = 0, y = 0, w = w, h = h }
+    local backgroundColor = Util.backgroundRgba(background)
+    if isClock and priceBackground then
+        backgroundColor = priceBackground
+    end
+    if backgroundColor == Util.defaultColor("bg") then
+        Util.fillRect(surf, backgroundRect, backgroundColor)
+    else
+        Util.fillGradient(surf, backgroundRect,
+            Util.defaultColor("bg"), backgroundColor, DESIGN.space.xl, "v")
+    end
 
     if count == 0 then
-        local msg = (self.mode == "unconfigured")
-            and "HAQuadrant: set screens in LMS settings"
-            or "HAQuadrant: waiting for data"
-        self:_drawFitted(surf, msg, Util.defaultColor("energyLabel"),
-            { x = 0, y = 0, w = w, h = h }, FONT_REG, 24, 16)
+        local msg
+        if self.mode == "unconfigured" then
+            msg = localeText(self, "HA_QUADRANT_UNCONFIGURED")
+        else
+            msg = localeText(self, "HA_QUADRANT_WAITING")
+        end
+        msg = msg or "HAQuadrant"
+        local rect = { x = 0, y = 0, w = w, h = h }
+        drawCard(surf, Util.cardRect(rect), nil, Util.defaultColor("panel"))
+        -- Keep the long status message clear of the side accent. The shared
+        -- Fibonacci top rule adds hierarchy without changing its text rect.
+        Util.fillGradient(surf, Util.clockLayout(w, h).topAccent,
+            Util.defaultColor("accent"), Util.defaultColor("cyan"),
+            DESIGN.space.lg, "h")
+        -- The original full-screen text rectangle and minimum remain intact.
+        self:_drawFitted(surf, msg, Util.defaultColor("energyLabel"), rect,
+            FONT_REG, DESIGN.font.empty, DESIGN.minFont.empty)
         return
     end
 
     local bodyH = h - FOOTER_H
     if isClock then
-        self:_drawClock(surf, w, bodyH)
+        self:_drawClock(surf, w, bodyH, background, priceAccent)
+        _drawClockFields(self, surf, cells, w, bodyH)
     elseif isWattson then
         self:_drawWattson(surf, cells[1], w, bodyH)
     elseif isEnergy then
@@ -505,10 +754,11 @@ function _drawOnScreen(self, surf)
         Util.fillRect(surf, { x = halfW, y = 0, w = 1, h = bodyH }, divider)
         Util.fillRect(surf, { x = 0, y = halfH, w = w, h = 1 }, divider)
 
+        local sharedPriceBackground = priceBackground or priceBackgroundColor(cells)
         for i = 1, 4 do
             local cell = cells[i]
             if cell then
-                self:_drawCell(surf, cell, Util.quadrantRect(i, w, bodyH))
+                self:_drawCell(surf, cell, Util.quadrantRect(i, w, bodyH), sharedPriceBackground)
             end
         end
     end
@@ -522,6 +772,13 @@ function _drawOnScreen(self, surf)
         local remaining = Util.remainingSeconds(self.rotation, elapsed)
         footer = self:string("HA_QUADRANT_NEXT_IN", self.screenIndex, count, remaining)
     end
+    Util.fillRect(surf, {
+        x = DESIGN.space.lg,
+        y = math.max(0, bodyH - DESIGN.space.hairline),
+        w = math.max(0, w - 2 * DESIGN.space.lg),
+        h = DESIGN.space.hairline,
+    }, Util.defaultColor("divider"))
     self:_drawFitted(surf, footer, Util.defaultColor("energyLabel"),
-        { x = 0, y = bodyH, w = w, h = FOOTER_H }, FONT_REG, 18, 12)
+        { x = 0, y = bodyH, w = w, h = FOOTER_H },
+        FONT_REG, DESIGN.font.footer, DESIGN.minFont.footer)
 end

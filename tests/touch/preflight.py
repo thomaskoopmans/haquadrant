@@ -268,19 +268,30 @@ def check_screens(player_id):
         background in (None, "red", "orange", "green"),
         f"Invalid clock_background value: {background}",
     )
+    price_level = result.get("price_level")
+    require(
+        price_level is None
+        or (
+            isinstance(price_level, (int, float))
+            and not isinstance(price_level, bool)
+            and 0 <= price_level <= 100
+        ),
+        f"Invalid price_level value: {price_level}",
+    )
     missing_cells = screens[4].get("cells", [])
     require(missing_cells, "Screen 5 has no missing-sensor test cell")
     missing = missing_cells[0]
-    require(missing.get("label") == "Missing", "First cell on screen 5 is not Missing")
+    require(missing.get("label") == "Ontbreekt", "First cell on screen 5 is not Ontbreekt")
     require(missing.get("value") == "--", "Missing sensor does not return --")
     require(not is_ok(missing.get("ok")), "Missing sensor is marked ok")
     print(
         "PASS Touch JSON-RPC: mode=%s rotation=%ss screens=5 background=%s "
-        "wattson=%s/band%s energy_cells=4"
+        "price_level=%s wattson=%s/band%s energy_cells=4"
         % (
             EXPECT_MODE,
             EXPECT_ROTATION,
             background or "default",
+            price_level if price_level is not None else "default",
             wattson.get("color"),
             band,
         )
@@ -298,15 +309,20 @@ def set_helper(entity_id, value):
     require(status in (200, 201), f"Unexpected HA status {status} for {entity_id}")
 
 
-def wait_for_background(player_id, expected):
+def wait_for_background(player_id, expected, expected_level=None):
     last = None
     for attempt in range(6):
-        last = get_screens(player_id).get("clock_background")
-        if last == expected:
+        result = get_screens(player_id)
+        last = (result.get("clock_background"), result.get("price_level"))
+        if last[0] == expected and (
+            expected_level is None or last[1] == expected_level
+        ):
             return
         if attempt < 5:
             time.sleep(0.5)
-    raise CheckFailure(f"Expected clock background {expected}, got {last}")
+    raise CheckFailure(
+        f"Expected clock background {expected} and price_level {expected_level}, got {last}"
+    )
 
 
 def wait_for_value_color(player_id, expected):
@@ -314,14 +330,14 @@ def wait_for_value_color(player_id, expected):
     for attempt in range(6):
         screens = get_screens(player_id).get("screens", [])
         cells = screens[1].get("cells", []) if len(screens) > 1 else []
-        cell = next((item for item in cells if item.get("label") == "Value"), None)
-        require(cell is not None, "Quadrant cell labelled Value was not found")
+        cell = next((item for item in cells if item.get("label") == "Waarde"), None)
+        require(cell is not None, "Quadrant cell labelled Waarde was not found")
         last = cell.get("color")
         if last == expected:
             return
         if attempt < 5:
             time.sleep(0.5)
-    raise CheckFailure(f"Expected Value color {expected}, got {last}")
+    raise CheckFailure(f"Expected Waarde color {expected}, got {last}")
 
 
 def wait_for_wattson(player_id, expected_color, expected_band):
@@ -354,8 +370,8 @@ def check_ha_colors(player_id):
             (80, "green"),
         ):
             set_helper(level, raw)
-            wait_for_background(player_id, expected)
-            print(f"PASS clock level {raw}: {expected}")
+            wait_for_background(player_id, expected, raw)
+            print(f"PASS clock level {raw}: {expected}, price_level {raw}")
         for raw, expected in (
             (20, "green"),
             (50, "orange"),
@@ -363,7 +379,7 @@ def check_ha_colors(player_id):
         ):
             set_helper(value, raw)
             wait_for_value_color(player_id, expected)
-            print(f"PASS quadrant Value {raw}: {expected}")
+            print(f"PASS quadrant Waarde {raw}: {expected}")
         for raw, expected_color, expected_band in (
             (400, "blue", 0),
             (500, "blue", 0),

@@ -1,5 +1,91 @@
 PLUGIN_HAQUADRANT
 	EN	HA Quadrant Screensaver
+	NL	HA Quadrant-screensaver
 
 PLUGIN_HAQUADRANT_DESC
-	EN	Quadrants, clock, Wattson power colors and a large Home Assistant energy dashboard for reading at two meters.
+	EN	Four rotating screen types: quadrants, a price-colored clock, a Wattson power display and a large Home Assistant energy dashboard for reading at two meters.
+	NL	Vier roteerende schermtypes: quadranten, een klok met prijskleur, een Wattson-vermogensweergave en een groot Home Assistant-energiedashboard voor lezen op twee meter.
+
+PLUGIN_HAQUADRANT_COST_WARNING
+	EN	Expensive to continue
+	NL	Duur zo doorgaan
+
+PLUGIN_HAQUADRANT_SETTINGS_CONNECTION
+	EN	Home Assistant connection
+	NL	Home Assistant-koppeling
+
+PLUGIN_HAQUADRANT_SETTINGS_CONNECTION_DESC
+	EN	Leave URL and token empty when LMS runs as a Home Assistant OS add-on. The Supervisor token is then used automatically.
+	NL	Laat URL en token leeg wanneer LMS als Home Assistant OS add-on draait. De Supervisor-token wordt dan automatisch gebruikt.
+
+PLUGIN_HAQUADRANT_SETTINGS_ACTIVE_MODE
+	EN	Active mode
+	NL	Actieve modus
+
+PLUGIN_HAQUADRANT_SETTINGS_HA_URL
+	EN	Custom HA URL (optional)
+	NL	Aangepaste HA-URL (optioneel)
+
+PLUGIN_HAQUADRANT_SETTINGS_HA_TOKEN
+	EN	Custom long-lived token (optional)
+	NL	Aangepast langdurig toegangstoken (optioneel)
+
+PLUGIN_HAQUADRANT_SETTINGS_SCREENS
+	EN	Screens
+	NL	Schermen
+
+PLUGIN_HAQUADRANT_SETTINGS_SCREENS_DESC
+	EN	Rotation is the number of seconds per screen, 3 to 300. The forecast entity feeds virtual.cheap_countdown and virtual.price_advice. For price advice, use the integration's price_forecast_series entity; related cheapest-window entities are derived automatically, with retail preferred and market/series fallbacks. virtual.current_cost multiplies the power entity (W or kW) by the derived current retail price (EUR/kWh) and shows EUR/hour; invalid or missing inputs show --.
+	NL	Rotatie is het aantal seconden per scherm, van 3 tot 300. De forecast-entiteit voedt virtual.cheap_countdown en virtual.price_advice. Gebruik voor prijsadvies de price_forecast_series-entiteit van de integratie; gerelateerde entiteiten voor het goedkoopste venster worden automatisch afgeleid, met retail als voorkeur en markt/reeks als fallbacks. virtual.current_cost vermenigvuldigt de vermogissentiteit (W of kW) met de afgeleide actuele retailprijs (EUR/kWh) en toont EUR/uur; ongeldige of ontbrekende invoer toont --.
+
+PLUGIN_HAQUADRANT_SETTINGS_ROTATION
+	EN	Seconds per screen
+	NL	Seconden per scherm
+
+PLUGIN_HAQUADRANT_SETTINGS_FORECAST_ENTITY
+	EN	Forecast entity
+	NL	Forecast-entiteit
+
+PLUGIN_HAQUADRANT_SETTINGS_POWER_ENTITY
+	EN	Current power consumption sensor (for virtual.current_cost)
+	NL	Sensor voor actueel stroomverbruik (voor virtual.current_cost)
+
+PLUGIN_HAQUADRANT_SETTINGS_RELATIVE_COLOR
+	EN	Relative cheapness color
+	NL	Kleur voor relatieve goedkoopte
+
+PLUGIN_HAQUADRANT_SETTINGS_RELATIVE_COLOR_DESC
+	EN	Optional override for the forecast's derived combined_score_now sensor. The value runs from 0 to 100: 0 is expensive/red, 50 is orange and 100 is cheap/green; current applets interpolate continuously. The thresholds only supply bands for older applets. Leave the entity empty to use combined_score_now automatically; missing or invalid data retains the documented fallback.
+	NL	Optionele override voor de van de forecast afgeleide combined_score_now-sensor. De waarde loopt van 0 tot 100: 0 is duur/rood, 50 is oranje en 100 is goedkoop/groen; huidige applets interpoleren continu. De drempels leveren alleen banden voor oudere applets. Laat de entiteit leeg om combined_score_now automatisch te gebruiken; ontbrekende of ongeldige data behoudt de gedocumenteerde fallback.
+
+PLUGIN_HAQUADRANT_SETTINGS_RELATIVE_SENSOR
+	EN	Relative cheapness sensor (optional override)
+	NL	Sensor voor relatieve goedkoopte (optionele override)
+
+PLUGIN_HAQUADRANT_SETTINGS_LEGACY_RED
+	EN	Legacy red at or below (0-100)
+	NL	Oudere applets: rood bij of onder (0-100)
+
+PLUGIN_HAQUADRANT_SETTINGS_LEGACY_GREEN
+	EN	Legacy green at or above (0-100)
+	NL	Oudere applets: groen bij of boven (0-100)
+
+PLUGIN_HAQUADRANT_SETTINGS_SCREEN_CONFIG
+	EN	Screen configuration
+	NL	Schermconfiguratie
+
+PLUGIN_HAQUADRANT_SETTINGS_SCREEN_CONFIG_DESC
+	EN	Four types: quadrants (default), clock, wattson and energy. Put a type on its own line and use --- between screens. Cells: entity | label | unit | decimals | low | high. Clock takes up to 2 fields below the unchanged clock. Wattson takes 1 power cell. Energy takes 4 cells in this order: left primary, right primary, balance, temperature. Large high-contrast layouts are optimized for 2-meter reading.
+	NL	Vier types: quadrants (standaard), clock, wattson en energy. Zet een type op een eigen regel en gebruik --- tussen schermen. Cellen: entity | label | unit | decimals | low | high. Clock toont max 2 velden onder de ongewijzigde klok. Wattson neemt 1 vermogenscel. Energy neemt 4 cellen in deze volgorde: links primair, rechts primair, saldo, temperatuur. Grote lay-outs met hoog contrast zijn geoptimaliseerd voor lezen op 2 meter.
+
+PLUGIN_HAQUADRANT_SETTINGS_INSTALLER
+	EN	Applet installer
+	NL	Applet-installatie
+
+PLUGIN_HAQUADRANT_SETTINGS_INSTALLER_DESC
+	EN	Select HAQuadrant in Applet Installer on the Squeezebox, or add this repository URL.
+	NL	Selecteer HAQuadrant in de Applet Installer op de Squeezebox of voeg deze repository-URL toe.
+
+PLUGIN_HAQUADRANT_ZIP_MISSING
+	EN	HAQuadrant.zip not found in AppletDist. Run scripts/build.sh first.
+	NL	HAQuadrant.zip niet gevonden in AppletDist. Voer eerst scripts/build.sh uit.
