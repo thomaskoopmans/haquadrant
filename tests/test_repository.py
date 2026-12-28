@@ -467,6 +467,24 @@ class RepositoryTest(unittest.TestCase):
         )
         self.assertIn("pref_power_entity", template)
 
+    def test_settings_template_opens_and_closes_the_standard_form(self):
+        # settings/header.html opens the settings form; settings/footer.html
+        # provides the Save submit button (name="saveSettings"), the CSRF
+        # token and the closing </form>. Without the footer include the page
+        # renders but cannot be saved, as the Nornode reference templates do.
+        template = (ROOT / "server-plugin" / "HAQuadrant" / "HTML" / "EN" /
+                    "plugins" / "HAQuadrant" / "settings" / "basic.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertTrue(
+            template.lstrip().startswith("[% PROCESS settings/header.html %]"),
+            "settings template must open the standard settings form",
+        )
+        self.assertTrue(
+            template.rstrip().endswith("[% PROCESS settings/footer.html %]"),
+            "settings template must close with the footer that renders Save",
+        )
+
     def test_applet_localization_tokens_are_defined(self):
         strings = {}
         dutch = {}
