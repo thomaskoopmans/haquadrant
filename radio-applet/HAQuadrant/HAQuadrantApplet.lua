@@ -139,16 +139,20 @@ function notify_serverConnected(self, server)
 end
 
 function _resolveServerAndPlayer(self)
-    -- AppletManager has no getCurrentPlayer method; the framework exposes the
-    -- current player as a service and the server as the player's slimServer
-    -- field. Both are nil/false while no LMS is connected.
-    local player = appletManager:callService("getCurrentPlayer")
-    if not player then
+    -- Match the framework API used by working SqueezePlay screensavers (e.g.
+    -- Nornode/lms-ha-screensaver): the current player comes from the
+    -- getCurrentPlayer service and the server from the player's documented
+    -- getSlimServer() method, both called defensively. AppletManager has no
+    -- getCurrentPlayer method of its own. Both are nil/false with no LMS.
+    local okPlayer, player = pcall(function()
+        return appletManager:callService("getCurrentPlayer")
+    end)
+    if not okPlayer or not player then
         return nil, nil, nil
     end
-    local server = player.slimServer
+    local okServer, server = pcall(function() return player:getSlimServer() end)
     local okId, playerId = pcall(function() return player:getId() end)
-    return server, player, (okId and playerId) or nil
+    return (okServer and server) or nil, player, (okId and playerId) or nil
 end
 
 function _fetchFromServer(self)

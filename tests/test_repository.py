@@ -634,14 +634,16 @@ class AppletSourceTest(unittest.TestCase):
             self.assertRegex(self.util, pattern)
 
     def test_server_resolution_uses_real_squeezeplay_api(self):
-        # AppletManager has no getCurrentPlayer method and Player has no
-        # getServer() method; the framework exposes the current player as a
-        # service and the server as the player's slimServer field. Calling the
-        # nonexistent methods crashed openScreensaver before window:show().
+        # AppletManager has no getCurrentPlayer method; the framework exposes
+        # the current player as a service and the server through the player's
+        # documented getSlimServer() method, as in the Nornode/lms-ha-screensaver
+        # reference. Calling nonexistent methods crashed openScreensaver
+        # before window:show().
         self.assertNotIn("appletManager:getCurrentPlayer", self.applet)
         self.assertNotIn(":getServer(", self.applet)
+        self.assertNotIn("player.slimServer", self.applet)
         self.assertIn('appletManager:callService("getCurrentPlayer")', self.applet)
-        self.assertIn("player.slimServer", self.applet)
+        self.assertIn("player:getSlimServer()", self.applet)
 
     def test_draw_fitted_normalizes_locale_tables_before_draw_text(self):
         body = self.applet.split("function _drawFitted", 1)[1].split(
