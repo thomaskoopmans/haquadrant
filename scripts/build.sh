@@ -29,9 +29,13 @@ rm -f "$ZIP_FILE" "$PLUGIN_ZIP" "$APPLET_REPO_ZIP" "$REPO_XML" \
 
 # SqueezePlay AppletInstaller requires a FLAT zip: all files at archive root,
 # zero directory entries. Directory entries hang the installer.
+# -X strips extra fields (UT atime/mtime, Unix uid/gid): the Touch verifies the
+# downloaded zip against the advertised SHA-1, and extra fields made the SHA
+# change on every rebuild even when the payload was identical, which can
+# diverge the advertised SHA from the served zip.
 (
     cd "$ROOT_DIR/radio-applet/HAQuadrant"
-    zip -rq "$ZIP_FILE" \
+    zip -rqX "$ZIP_FILE" \
         HAQuadrantApplet.lua \
         HAQuadrantMeta.lua \
         HAQuadrantUtil.lua \
@@ -63,12 +67,12 @@ sha1_file() {
 
 APPLET_SHA1="$(sha1_file "$ZIP_FILE")"
 printf '%s\n' "$APPLET_SHA1" > "$DIST_DIR/HAQuadrant.zip.sha1"
-cp "$ZIP_FILE" "$APPLET_DIST_DIR/HAQuadrant.zip"
+cp -p "$ZIP_FILE" "$APPLET_DIST_DIR/HAQuadrant.zip"
 printf '%s\n' "$APPLET_SHA1" > "$APPLET_DIST_DIR/HAQuadrant.zip.sha1"
 
 # Keep a versioned applet artifact for the hosted Lyrion repository.  It is
 # byte-identical to the legacy flat zip above.
-cp "$ZIP_FILE" "$APPLET_REPO_ZIP"
+cp -p "$ZIP_FILE" "$APPLET_REPO_ZIP"
 printf '%s\n' "$APPLET_SHA1" > "$APPLET_REPO_ZIP.sha1"
 
 # Lyrion plugin packages contain the contents of the plugin directory at
@@ -76,7 +80,7 @@ printf '%s\n' "$APPLET_SHA1" > "$APPLET_REPO_ZIP.sha1"
 # legacy on-LMS repository endpoint keeps working after installation.
 (
     cd "$PLUGIN_SOURCE_DIR"
-    zip -rq "$PLUGIN_ZIP" \
+    zip -rqX "$PLUGIN_ZIP" \
         Plugin.pm \
         Settings.pm \
         Util.pm \

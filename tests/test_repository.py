@@ -319,6 +319,66 @@ class RepositoryTest(unittest.TestCase):
                 details_titles.get("NL"), renderer.REPOSITORY_TITLE_NL
             )
 
+    def test_applet_zip_build_is_deterministic(self):
+        # The Touch verifies the downloaded applet zip against the SHA-1
+        # advertised by LMS/repo.xml, and the installer deletes the old
+        # applet before verifying. Extra fields (UT atime) used to make the
+        # zip SHA change on every rebuild with an identical payload, so a
+        # rebuild between advertisement and download caused a sha mismatch
+        # that left the applet deleted. build.sh must strip extra fields so
+        # identical sources always produce identical bytes.
+        build_script = (ROOT / "scripts" / "build.sh").read_text(encoding="utf-8")
+        self.assertIn("zip -rqX", build_script)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            checkout = Path(temporary) / "checkout"
+            checkout.mkdir()
+            for name in ("scripts", "radio-applet", "server-plugin"):
+                shutil.copytree(
+                    str(ROOT / name),
+                    str(checkout / name),
+                    ignore=shutil.ignore_patterns(
+                        "AppletDist", "__pycache__", "*.pyc"
+                    ),
+                )
+            environment = os.environ.copy()
+            environment["HAQUADRANT_REPO_BASE_URL"] = "https://example.test/repo"
+
+            def build():
+                result = subprocess.run(
+                    ["bash", "scripts/build.sh"],
+                    cwd=str(checkout),
+                    env=environment,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    universal_newlines=True,
+                    timeout=120,
+                )
+                self.assertEqual(
+                    result.returncode, 0, result.stdout + result.stderr
+                )
+                version = ET.parse(
+                    str(checkout / "server-plugin" / "HAQuadrant" / "install.xml")
+                ).getroot().findtext("version")
+                applet_zip = checkout / "dist" / ("HAQuadrant-Applet-%s.zip" % version)
+                return applet_zip.read_bytes()
+
+            first = build()
+            # Change only the access times of the sources: a build that embeds
+            # atime would produce different bytes here.
+            applet_dir = checkout / "radio-applet" / "HAQuadrant"
+            for source in applet_dir.iterdir():
+                if source.is_file():
+                    stat = source.stat()
+                    os.utime(str(source), (stat.st_atime + 3600, stat.st_mtime))
+            second = build()
+
+            self.assertEqual(first, second)
+            # First local file header: extra field length at bytes 28-29 must
+            # be zero (no UT/ux extra fields embedded).
+            extra_length = int.from_bytes(first[28:30], "little")
+            self.assertEqual(extra_length, 0)
+
     def test_preflight_reads_child_elements_and_legacy_attributes(self):
         official = ET.fromstring(
             "<applet><url>https://example.test/applet.zip</url>"
