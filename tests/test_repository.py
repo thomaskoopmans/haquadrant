@@ -710,6 +710,14 @@ class AppletSourceTest(unittest.TestCase):
                 + r'"\)\s*$'
             )
             self.assertRegex(self.util, pattern)
+        # The meta runs inside the same module()/oo.class sandbox: globals
+        # used inside its functions (pcall, require) must be captured as
+        # locals too, or they resolve to nil on the device.
+        meta_path = ROOT / "radio-applet" / "HAQuadrant" / "HAQuadrantMeta.lua"
+        meta = meta_path.read_text(encoding="utf-8")
+        for name in ("pcall", "require"):
+            pattern = r"(?m)^local\s+" + name + r"\s*=\s*" + name + r"\s*$"
+            self.assertRegex(meta, pattern)
 
     def test_meta_registers_the_screensaver_with_the_framework(self):
         # The Touch Screensavers list is built at boot: discover() runs each
