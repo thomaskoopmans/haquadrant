@@ -651,6 +651,24 @@ class AppletSourceTest(unittest.TestCase):
             )
             self.assertRegex(self.util, pattern)
 
+    def test_meta_registers_the_screensaver_with_the_framework(self):
+        # The Touch Screensavers list is built at boot: discover() runs each
+        # applet meta's configureApplet(), which must call the ScreenSavers
+        # service addScreenSaver with the applet name and its open/close
+        # methods. If that registration breaks, the applet silently
+        # disappears from the Screensavers list while still being installed.
+        meta_path = ROOT / "radio-applet" / "HAQuadrant" / "HAQuadrantMeta.lua"
+        meta = meta_path.read_text(encoding="utf-8")
+        applet_path = ROOT / "radio-applet" / "HAQuadrant" / "HAQuadrantApplet.lua"
+        applet = applet_path.read_text(encoding="utf-8")
+        self.assertIn("function configureApplet", meta)
+        self.assertIn('"addScreenSaver"', meta)
+        self.assertIn('"HAQuadrant"', meta)
+        self.assertIn('"openScreensaver"', meta)
+        self.assertIn('"closeScreensaver"', meta)
+        self.assertIn("function openScreensaver", applet)
+        self.assertIn("function closeScreensaver", applet)
+
     def test_server_resolution_uses_real_squeezeplay_api(self):
         # AppletManager has no getCurrentPlayer method; the framework exposes
         # the current player as a service and the server through the player's
