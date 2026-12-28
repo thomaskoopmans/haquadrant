@@ -139,13 +139,16 @@ function notify_serverConnected(self, server)
 end
 
 function _resolveServerAndPlayer(self)
-    local player = appletManager:getCurrentPlayer()
+    -- AppletManager has no getCurrentPlayer method; the framework exposes the
+    -- current player as a service and the server as the player's slimServer
+    -- field. Both are nil/false while no LMS is connected.
+    local player = appletManager:callService("getCurrentPlayer")
     if not player then
         return nil, nil, nil
     end
-    local okServer, server = pcall(function() return player:getServer() end)
-    local okId, playerId   = pcall(function() return player:getId() end)
-    return (okServer and server) or nil, player, (okId and playerId) or nil
+    local server = player.slimServer
+    local okId, playerId = pcall(function() return player:getId() end)
+    return server, player, (okId and playerId) or nil
 end
 
 function _fetchFromServer(self)
