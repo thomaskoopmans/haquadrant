@@ -749,6 +749,58 @@ class AppletSourceTest(unittest.TestCase):
         self.assertIn('appletManager:callService("getCurrentPlayer")', self.applet)
         self.assertIn("player:getSlimServer()", self.applet)
 
+    def test_fit_ladder_jumps_to_estimated_size(self):
+        # Rendering every ladder candidate allocated a full text surface per
+        # candidate on the Touch; an unfittable value (e.g. an ISO timestamp
+        # cell) allocated megabytes per redraw until the player ran out of
+        # memory and restarted about a minute after activation. The loop must
+        # jump to Util.fitEstimate's estimate after one measurement while
+        # still walking the legacy candidate list from there.
+        body = self.applet.split("function _drawFitted", 1)[1].split(
+            "function _drawCell", 1
+        )[0]
+        self.assertIn("Util.fitEstimate(", body)
+        self.assertIn("Util.nextFitSize(size, minSize, alignParity)", body)
+        self.assertIn("function _M.fitEstimate", self.util)
+
+    def test_fetch_response_is_contained_and_shape_checked(self):
+        # Comet calls the response callback with the raw event as the only
+        # argument and without pcall; a non-table payload used to raise an
+        # uncaught error inside the network dispatch. The handler must be
+        # pcall-contained, shape-checked and session-guarded.
+        self.assertIn("function _handleScreensResponse", self.applet)
+        self.assertIn('type(chunk) ~= "table"', self.applet)
+        self.assertIn('type(chunk.data) ~= "table"', self.applet)
+        self.assertIn("session ~= self.sessionSeq", self.applet)
+        callback = self.applet.split("function(chunk, err)", 1)[1].split(
+            "playerId or ", 1
+        )[0]
+        self.assertIn("pcall(function()", callback)
+        self.assertIn("self:_handleScreensResponse(chunk, err, token, session)", callback)
+
+    def test_entry_points_are_contained(self):
+        # The framework dispatches window listeners and the screensaver
+        # open/close calls without pcall; an escaping error kills the jive
+        # event task and restarts the player.
+        self.assertIn("local function guardedListener", self.applet)
+        open_body = self.applet.split("function openScreensaver", 1)[1].split(
+            "function _openScreensaver", 1
+        )[0]
+        self.assertIn("pcall(function()", open_body)
+        close_body = self.applet.split("function closeScreensaver", 1)[1].split(
+            "function _closeScreensaver", 1
+        )[0]
+        self.assertIn("pcall(function()", close_body)
+        cleanup_body = self.applet.split("function _cleanup", 1)[1].split(
+            "function _requestRedraw", 1
+        )[0]
+        self.assertIn("if self.cleanedUp then", cleanup_body)
+
+    def test_remaining_seconds_tolerates_missing_rotation(self):
+        self.assertIn(
+            "rotationSeconds = tonumber(rotationSeconds) or 10", self.util
+        )
+
     def test_draw_fitted_normalizes_locale_tables_before_draw_text(self):
         body = self.applet.split("function _drawFitted", 1)[1].split(
             "function _drawCell", 1

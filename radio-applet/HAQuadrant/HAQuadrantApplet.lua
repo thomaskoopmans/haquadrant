@@ -38,7 +38,29 @@ local function isOk(v)
     return v == true or v == 1 or v == "1"
 end
 
+-- The framework dispatches window listeners and screensaver open/close
+-- calls without pcall; an escaping error kills the jive event task and
+-- restarts the whole player. Contain every entry point and log instead.
+local function guardedListener(tag, result, fn)
+    return function(event)
+        local ok, err = pcall(fn, event)
+        if not ok and log then
+            log:warn("HAQuadrant ", tag, " listener error: ", err)
+        end
+        return result
+    end
+end
+
 function openScreensaver(self)
+    local ok, err = pcall(function()
+        self:_openScreensaver()
+    end)
+    if not ok and log then
+        log:warn("HAQuadrant open error: ", err)
+    end
+end
+
+function _openScreensaver(self)
     if self.window then
         return
     end
@@ -51,6 +73,8 @@ function openScreensaver(self)
     self.priceLevel   = nil
     self.lastSwitchMs = Framework:getTicks()
     self.reqSeq       = 0
+    self.sessionSeq   = (self.sessionSeq or 0) + 1
+    self.cleanedUp    = false
     self.fonts        = {}
 
     local screenW, screenH = Framework:getScreenSize()
@@ -72,40 +96,41 @@ function openScreensaver(self)
     window:addWidget(self.canvas)
 
     if EVENT_WINDOW_POP then
-        window:addListener(EVENT_WINDOW_POP, function()
-            self:_cleanup()
-            return EVENT_UNUSED
-        end)
+        window:addListener(EVENT_WINDOW_POP, guardedListener("pop", EVENT_UNUSED, function()
+            -- A late pop from a previous window must not clean up a new session
+            if self.window == window then
+                self:_cleanup()
+            end
+        end))
     end
     if EVENT_WINDOW_INACTIVE then
-        window:addListener(EVENT_WINDOW_INACTIVE, function()
-            self:_stopTimers()
-            return EVENT_UNUSED
-        end)
+        window:addListener(EVENT_WINDOW_INACTIVE, guardedListener("inactive", EVENT_UNUSED, function()
+            if self.window == window then
+                self:_stopTimers()
+            end
+        end))
     end
     if EVENT_WINDOW_ACTIVE then
-        window:addListener(EVENT_WINDOW_ACTIVE, function()
-            self:_startTimers()
-            self:_fetchFromServer()
-            return EVENT_UNUSED
-        end)
+        window:addListener(EVENT_WINDOW_ACTIVE, guardedListener("active", EVENT_UNUSED, function()
+            if self.window == window then
+                self:_startTimers()
+                self:_fetchFromServer()
+            end
+        end))
     end
     if EVENT_WINDOW_RESIZE then
-        window:addListener(EVENT_WINDOW_RESIZE, function()
+        window:addListener(EVENT_WINDOW_RESIZE, guardedListener("resize", EVENT_UNUSED, function()
             self:_requestRedraw()
-            return EVENT_UNUSED
-        end)
+        end))
     end
     if EVENT_MOUSE_PRESS then
-        window:addListener(EVENT_MOUSE_PRESS, function()
+        window:addListener(EVENT_MOUSE_PRESS, guardedListener("mouse", EVENT_CONSUME, function()
             self:closeScreensaver()
-            return EVENT_CONSUME
-        end)
+        end))
     elseif EVENT_MOUSE_DOWN then
-        window:addListener(EVENT_MOUSE_DOWN, function()
+        window:addListener(EVENT_MOUSE_DOWN, guardedListener("mouse", EVENT_CONSUME, function()
             self:closeScreensaver()
-            return EVENT_CONSUME
-        end)
+        end))
     end
 
     local manager = appletManager:getAppletInstance("ScreenSavers")
@@ -126,6 +151,15 @@ function openScreensaver(self)
 end
 
 function closeScreensaver(self)
+    local ok, err = pcall(function()
+        self:_closeScreensaver()
+    end)
+    if not ok and log then
+        log:warn("HAQuadrant close error: ", err)
+    end
+end
+
+function _closeScreensaver(self)
     if self.window then
         self.window:hide(Window.transitionFadeOut)
     end
@@ -169,35 +203,52 @@ function _fetchFromServer(self)
 
     self.reqSeq = (self.reqSeq or 0) + 1
     local token = self.reqSeq
+    local session = self.sessionSeq
 
     pcall(function()
         server:request(
             function(chunk, err)
-                if not self.window or token ~= self.reqSeq then
-                    return
+                -- Comet delivers the raw response event as the only argument
+                -- and does not pcall the callback, so a malformed or error
+                -- response must be contained here: an escaping error kills
+                -- the network socket task mid-dispatch.
+                local ok, cbErr = pcall(function()
+                    self:_handleScreensResponse(chunk, err, token, session)
+                end)
+                if not ok and log then
+                    log:warn("HAQuadrant response error: ", cbErr)
                 end
-                if err or not chunk or not chunk.data then
-                    self.screens = {}
-                    self:_requestRedraw()
-                    return
-                end
-                local data = chunk.data
-                self.screens = (type(data.screens) == "table") and data.screens or {}
-                self.rotation = Util.clampRotation(data.rotation)
-                self.mode = tostring(data.mode or "")
-                self.clockBackground = (type(data.clock_background) == "string")
-                    and data.clock_background or nil
-                self.priceLevel = Util.priceLevel(data.price_level)
-                if self.screenIndex > #self.screens then
-                    self.screenIndex = 1
-                end
-                self.lastSwitchMs = Framework:getTicks()
-                self:_requestRedraw()
             end,
             playerId or "",
             { "haquadrant", "screens" }
         )
     end)
+end
+
+function _handleScreensResponse(self, chunk, err, token, session)
+    if not self.window or token ~= self.reqSeq or session ~= self.sessionSeq then
+        return
+    end
+    -- Error events carry their message in chunk.error (the second callback
+    -- argument is never used by Comet); any non-table payload is untrusted.
+    if err or type(chunk) ~= "table" or chunk.error
+        or type(chunk.data) ~= "table" then
+        self.screens = {}
+        self:_requestRedraw()
+        return
+    end
+    local data = chunk.data
+    self.screens = (type(data.screens) == "table") and data.screens or {}
+    self.rotation = Util.clampRotation(data.rotation)
+    self.mode = tostring(data.mode or "")
+    self.clockBackground = (type(data.clock_background) == "string")
+        and data.clock_background or nil
+    self.priceLevel = Util.priceLevel(data.price_level)
+    if self.screenIndex > #self.screens then
+        self.screenIndex = 1
+    end
+    self.lastSwitchMs = Framework:getTicks()
+    self:_requestRedraw()
 end
 
 function _startTimers(self)
@@ -239,6 +290,14 @@ function _onTick(self)
 end
 
 function _cleanup(self)
+    -- closeScreensaver cleans up directly and the pop listener cleans up
+    -- again when the hide dispatches; make the second pass a no-op.
+    -- sessionSeq is deliberately left untouched: it stays monotonic across
+    -- sessions so a stale response can never match a new window's token.
+    if self.cleanedUp then
+        return
+    end
+    self.cleanedUp = true
     self:_stopTimers()
     if jnt then
         jnt:unsubscribe(self)
@@ -253,13 +312,19 @@ function _cleanup(self)
 end
 
 function _requestRedraw(self)
-    if self.canvas then
+    if not self.canvas then
+        return
+    end
+    local ok, err = pcall(function()
         self.canvas:reDraw()
-        -- The canvas has no skin size on some players (e.g. Touch), so mark
-        -- the whole screen dirty instead.
-        if Framework.reDraw then
-            pcall(function() Framework:reDraw(nil) end)
-        end
+    end)
+    if not ok and log then
+        log:warn("HAQuadrant redraw error: ", err)
+    end
+    -- The canvas has no skin size on some players (e.g. Touch), so mark
+    -- the whole screen dirty instead.
+    if Framework.reDraw then
+        pcall(function() Framework:reDraw(nil) end)
     end
 end
 
@@ -278,6 +343,13 @@ function _getFont(self, path, size)
 end
 
 -- Draw text centered inside rect, shrinking the font until it fits.
+-- The first measurement at startSize also yields an estimated fitting size
+-- (Util.fitEstimate), so long values jump straight near their fit instead of
+-- rendering every ladder candidate. On the Touch each candidate allocates a
+-- full text surface; an unfittable value (e.g. an ISO timestamp) used to
+-- allocate megabytes per redraw until the player ran out of memory and
+-- restarted. The walk from the estimate still uses the legacy ladder, so the
+-- chosen size stays on the established candidate list.
 function _drawFitted(self, surf, text, color, rect, fontPath, startSize, minSize, align)
     if not text then
         return
@@ -289,29 +361,58 @@ function _drawFitted(self, surf, text, color, rect, fontPath, startSize, minSize
     if not rect or rect.w <= 0 or rect.h <= 0 then
         return
     end
-    local size = startSize
-    local alignParity = (size % 2 ~= minSize % 2)
-    while size >= minSize do
+    if startSize < minSize then
+        return
+    end
+
+    local function tryFit(size)
         local font = self:_getFont(fontPath, size)
-        if font then
-            local textSurf = Surface:drawText(font, color, text)
-            if textSurf then
-                local tw, th = textSurf:getSize()
-                if tw <= rect.w and th <= rect.h then
-                    local x = rect.x + math.floor((rect.w - tw) / 2)
-                    if align == "left" then
-                        x = rect.x
-                    elseif align == "right" then
-                        x = rect.x + rect.w - tw
-                    end
-                    textSurf:blit(
-                        surf,
-                        x,
-                        rect.y + math.floor((rect.h - th) / 2)
-                    )
-                    return
-                end
-            end
+        if not font then
+            return nil
+        end
+        local textSurf = Surface:drawText(font, color, text)
+        if not textSurf then
+            return nil
+        end
+        local tw, th = textSurf:getSize()
+        if tw <= rect.w and th <= rect.h then
+            return textSurf, tw, th
+        end
+        return nil, tw, th
+    end
+
+    local function blitFit(textSurf, tw, th)
+        local x = rect.x + math.floor((rect.w - tw) / 2)
+        if align == "left" then
+            x = rect.x
+        elseif align == "right" then
+            x = rect.x + rect.w - tw
+        end
+        textSurf:blit(
+            surf,
+            x,
+            rect.y + math.floor((rect.h - th) / 2)
+        )
+    end
+
+    local textSurf, tw, th = tryFit(startSize)
+    if textSurf then
+        blitFit(textSurf, tw, th)
+        return
+    end
+
+    local size = Util.fitEstimate(startSize, minSize, tw, th, rect.w, rect.h)
+    if not size then
+        return
+    end
+    local alignParity = (size % 2 ~= minSize % 2)
+    local tries = 0
+    while size >= minSize and tries < 24 do
+        tries = tries + 1
+        local fitSurf, fitW, fitH = tryFit(size)
+        if fitSurf then
+            blitFit(fitSurf, fitW, fitH)
+            return
         end
         -- Try an odd Fibonacci start once, then rejoin the legacy even-size
         -- ladder. The pure helper keeps every legacy candidate available.

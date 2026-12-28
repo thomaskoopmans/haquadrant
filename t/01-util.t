@@ -78,6 +78,31 @@ EOF
 is(scalar @{ $clockVirtual->[0]{cells} }, 1, 'structured virtual cells are rejected on clock');
 is($clockVirtual->[0]{cells}[0]{entity}, 'sensor.power', 'normal clock cell survives virtual rejection');
 
+# The configuration that reported the one-minute crash on the Touch: a clock
+# screen plus a quadrants screen whose third cell is a timestamp entity shown
+# as minutes. The plugin must pass the timestamp through as raw text (the
+# applet then fits or drops it) instead of dying or inventing a number.
+my $reportedConfig = parseScreensConfig(<<'EOF');
+clock
+sensor.electricity_meter_power_consumption | Huidig verbruik | W | 0
+sensor.electricity_meter_power_production | Huidige zonneopbrengst | W | 0
+---
+quadrants
+sensor.electricity_meter_power_consumption | Huidig verbruik | W | 0
+sensor.electricity_meter_power_production | Huidige zonneopbrengst | W | 0
+sensor.meterkast_energy_price_forecast_eu_nl_combined_window_start | Cheap power | min | 0
+EOF
+is(scalar @$reportedConfig, 2, 'reported config parses two screens');
+is($reportedConfig->[0]{type}, 'clock', 'reported config first screen is clock');
+is(scalar @{ $reportedConfig->[0]{cells} }, 2, 'reported clock has two cells');
+is($reportedConfig->[1]{type}, 'quadrants', 'reported config second screen is quadrants');
+is(scalar @{ $reportedConfig->[1]{cells} }, 3, 'reported quadrants has three cells');
+is($reportedConfig->[1]{cells}[2]{entity},
+    'sensor.meterkast_energy_price_forecast_eu_nl_combined_window_start',
+    'reported timestamp cell entity kept');
+is($reportedConfig->[1]{cells}[2]{unit}, 'min', 'reported timestamp cell unit');
+is($reportedConfig->[1]{cells}[2]{decimals}, 0, 'reported timestamp cell decimals');
+
 my $modeScreens = parseScreensConfig(<<'EOF');
 quadrants
 sensor.a | A
@@ -320,6 +345,15 @@ is(formatValue({ state => '-0.5', attributes => {} }, $commaCell)->{value},
 is(formatValue(undef, $cell)->{value}, '--', 'missing state placeholder');
 is(formatValue({ state => 'unavailable' }, $cell)->{ok}, 0, 'unavailable not ok');
 is(formatValue({ state => 'on' }, $cell)->{value}, 'on', 'text state passed through');
+my $tsCell = { unit => 'min', decimals => 0, low => undef, high => undef };
+my $tsFormatted = formatValue(
+    { state => '2026-12-28 16:00:00+01:00', attributes => {} }, $tsCell,
+);
+is($tsFormatted->{value}, '2026-12-28 16:00:00+01:00',
+    'timestamp entity state passes through as raw text');
+is($tsFormatted->{unit}, 'min', 'timestamp cell keeps its configured unit');
+ok($tsFormatted->{ok}, 'timestamp cell is ok');
+is($tsFormatted->{color}, undef, 'timestamp cell has no threshold color');
 for my $badAttributes ([], 'broken', 42) {
     my $formatted = formatValue({ state => '12.34', attributes => $badAttributes }, $cell);
     is($formatted->{value}, '12,3', 'malformed attributes do not abort formatting');

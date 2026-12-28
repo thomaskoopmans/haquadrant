@@ -33,6 +33,7 @@ Read `README.md` for the user-facing configuration and deployment contract. Read
    ```bash
    prove -Iserver-plugin t/
    lua tests/test_util.lua
+   lua tests/applet_harness/run.lua
    python3 -m py_compile scripts/render_repository.py tests/test_repository.py tests/touch/preflight.py
    python3 tests/test_repository.py
    bash scripts/build.sh
@@ -46,6 +47,7 @@ Read `README.md` for the user-facing configuration and deployment contract. Read
 - `t/01-util.t` covers parsing, threshold colors, Wattson bands, value formatting, HA configuration and countdown calculations.
 - `t/02-plugin-load.t` loads the real `Plugin.pm` with minimal LMS shims and covers load-time imports and the applet path.
 - `tests/test_util.lua` covers pure colors, screen geometry, Wattson segments, Energy layout and text helpers.
+- `tests/applet_harness/run.lua` loads the real meta and applet against a framework-faithful mock (sandbox globals, `class.log` injection, WINDOW_ACTIVE on show, pcall-wrapped repeating timers, bare Comet callbacks) and drives boot registration, activation, a five-minute soak with poll/rotation, adversarial response shapes, lifecycle torture and a per-redraw text-surface budget. The `tests/applet_harness/applets` symlink maps the device's `applets/` require path to `radio-applet/`.
 - `tests/test_repository.py` covers official repository XML, package layout, SHA-1 values, legacy/official preflight XML reading and applet localization-token coverage.
 - `docs/plugin-best-practices.md` records the primary Lyrion references, practices already present and remaining real-device verification.
 - `tests/touch/preflight.py` checks the real LMS JSON-RPC contract when pointed at a real LMS. A mock server validates the script only; it does not execute the Perl plugin or Lua renderer.

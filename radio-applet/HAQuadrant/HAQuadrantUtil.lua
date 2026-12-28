@@ -136,6 +136,30 @@ function _M.nextFitSize(size, minSize, alignParity)
     return math.max(minSize, nextSize), false
 end
 
+-- Estimated fitting font size from a single measurement at startSize.
+-- Text metrics scale roughly linearly with font size, so the fitting loop
+-- can jump straight near its answer instead of rendering every candidate
+-- size: on the Touch each candidate allocates a full text surface, and an
+-- unfittable value (e.g. an ISO timestamp) used to allocate megabytes per
+-- redraw. Returns nil when the measurement is unusable.
+function _M.fitEstimate(startSize, minSize, measuredW, measuredH, rectW, rectH)
+    if type(startSize) ~= "number" or type(minSize) ~= "number"
+        or type(measuredW) ~= "number" or type(measuredH) ~= "number"
+        or type(rectW) ~= "number" or type(rectH) ~= "number"
+        or measuredW <= 0 or measuredH <= 0
+        or rectW <= 0 or rectH <= 0 then
+        return nil
+    end
+    local scale = math.min(rectW / measuredW, rectH / measuredH)
+    local estimate = math.floor(startSize * scale)
+    if estimate < minSize then
+        estimate = minSize
+    elseif estimate > startSize - 1 then
+        estimate = startSize - 1
+    end
+    return estimate
+end
+
 function _M.colorRgba(name)
     if type(name) ~= "string" then
         return nil
@@ -412,6 +436,8 @@ function _M.nextScreenIndex(current, count)
 end
 
 function _M.remainingSeconds(rotationSeconds, elapsedMs)
+    rotationSeconds = tonumber(rotationSeconds) or 10
+    elapsedMs = tonumber(elapsedMs) or 0
     local remaining = rotationSeconds - math.floor(elapsedMs / 1000)
     if remaining < 0 then
         remaining = 0

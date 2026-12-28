@@ -177,6 +177,24 @@ end
 local noNextSize = Util.nextFitSize(20, 20, false)
 eq(noNextSize, nil, "fitting stops at minimum")
 
+-- The fitting loop jumps to an estimated size after one measurement so a
+-- long value cannot render every ladder candidate (each candidate allocates
+-- a full text surface on the Touch).
+eq(Util.fitEstimate(89, 20, 1224, 107, 188, 100), 20,
+    "fit estimate clamps an unfittable value to the minimum")
+eq(Util.fitEstimate(89, 20, 200, 50, 188, 100), 83,
+    "fit estimate scales down from the measurement")
+eq(Util.fitEstimate(144, 48, 396, 173, 480, 200), 143,
+    "fit estimate never exceeds the start size")
+eq(Util.fitEstimate(89, 20, 100, 40, 188, 100), 88,
+    "fit estimate stays below the start size when it already fits")
+eq(Util.fitEstimate(89, 20, 0, 50, 188, 100), nil,
+    "fit estimate rejects a zero width measurement")
+eq(Util.fitEstimate(89, 20, nil, 50, 188, 100), nil,
+    "fit estimate rejects a missing measurement")
+eq(Util.fitEstimate(89, 20, 200, 50, 0, 100), nil,
+    "fit estimate rejects an empty target rect")
+
 -- SqueezePlay filledRectangle takes inclusive x1/y1/x2/y2 coordinates.
 local rectangleCall = nil
 local fakeSurface = {}
@@ -681,6 +699,9 @@ eq(Util.nextScreenIndex(1, 1), 1, "single screen")
 eq(Util.remainingSeconds(10, 0), 10, "remaining at start")
 eq(Util.remainingSeconds(10, 4500), 6, "remaining after 4.5s")
 eq(Util.remainingSeconds(10, 15000), 0, "remaining clamped at 0")
+eq(Util.remainingSeconds(nil, 0), 10, "remaining defaults a missing rotation")
+eq(Util.remainingSeconds(nil, 4500), 6, "remaining defaults with elapsed time")
+eq(Util.remainingSeconds(10, nil), 10, "remaining defaults missing elapsed")
 
 eq(Util.clampRotation(10), 10, "rotation ok")
 eq(Util.clampRotation(1), 3, "rotation min")
