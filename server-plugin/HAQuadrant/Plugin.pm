@@ -24,7 +24,7 @@ use Plugins::HAQuadrant::Util qw(
     $VIRTUAL_COUNTDOWN $VIRTUAL_PRICE_ADVICE $VIRTUAL_CURRENT_COST
 );
 
-our $VERSION = '1.2.9';
+our $VERSION = '1.2.10';
 
 my $log = Slim::Utils::Log->addLogCategory({
     category     => 'plugin.haquadrant',
@@ -335,6 +335,17 @@ sub _respond {
                 $outCell->{band}  = $level ? $level->{band} : undef;
             }
             push @cells, $outCell;
+        }
+        # An explicit config color wins over every derived color (thresholds,
+        # Wattson bands, price advice) for that cell; the applet uses the
+        # color_override flag to prefer it over the shared price background.
+        for my $i (0 .. $#cells) {
+            my $source = $screen->{cells}[$i];
+            next unless ref $source eq 'HASH';
+            my $override = $source->{color};
+            next unless defined $override && $override ne '';
+            $cells[$i]{color} = $override;
+            $cells[$i]{color_override} = 1;
         }
         push @outScreens, {
             type  => $screenType,

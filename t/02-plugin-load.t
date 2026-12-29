@@ -249,6 +249,43 @@ ok(!defined $invalidLevelRequest->{results}{price_level},
 is($invalidLevelRequest->{results}{clock_background}, 'red',
     'invalid derived score retains the documented advice fallback');
 
+# Explicit per-cell config color: wins over derived colors and is flagged so
+# the applet can prefer it over the shared price background.
+my %colorStates = (
+    'sensor.cost' => { state => '1.234', attributes => {} },
+    'sensor.power' => { state => '680', attributes => {} },
+);
+my $colorScreens = [{
+    type  => 'quadrants',
+    cells => [
+        {
+            entity => 'sensor.cost', label => 'Huidige kosten', unit => 'EUR',
+            decimals => 2, source => 'sensor.cost',
+            low => 0, high => 1, color => 'cyan',
+        },
+        {
+            entity => 'sensor.power', label => 'Vermogen', unit => 'W',
+            decimals => 0, source => 'sensor.power',
+            low => 0, high => 1000,
+        },
+    ],
+}];
+my $colorRequest = Local::AdviceRequest->new();
+Plugins::HAQuadrant::Plugin::_respond(
+    $colorRequest, $colorScreens, 10, 'custom', \%colorStates, { entity => '' },
+);
+my $colorCells = $colorRequest->{results}{screens}[0]{cells};
+is($colorCells->[0]{color}, 'cyan',
+    'explicit config color wins over the derived threshold color');
+is($colorCells->[0]{color_override}, 1,
+    'explicit config color is flagged for the applet');
+is($colorCells->[0]{value}, '1,23',
+    'color override does not change the formatted value');
+ok(!defined $colorCells->[1]{color_override},
+    'cell without a config color carries no override flag');
+is($colorCells->[1]{color}, 'orange',
+    'cell without a config color keeps its derived threshold color');
+
 my $costScreens = [{
     type  => 'quadrants',
     cells => [{

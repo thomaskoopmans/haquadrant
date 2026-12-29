@@ -59,6 +59,58 @@ sub _screenHasContent {
     return scalar(@{ $screen->{cells} }) || $screen->{type} ne 'quadrants';
 }
 
+# Color names the applet can render (mirrors the COLORS/BG_COLORS tables in
+# HAQuadrantUtil.lua). A config line may name one of these in any trailing
+# field to force that cell's color.
+my %VALID_CELL_COLORS = map { $_ => 1 } qw(
+    green orange red blue cyan purple magenta
+    value label stale bg panel panelAlt border divider accent clockText
+    energyLabel energyPanel energyPanelAlt energyBorder electric gas gaugeOff
+);
+
+sub _cellColorName {
+    my ($value) = @_;
+    return undef unless defined $value && !ref $value;
+    my $name = lc trim($value);
+    return $VALID_CELL_COLORS{$name} ? $name : undef;
+}
+
+# Trailing cell fields after entity|label|unit|decimals. Numeric fields keep
+# their positional low/high meaning (field 5 is low, field 6 is high), a
+# valid color name in any trailing field sets the explicit cell color, and
+# the literal keyword "color" takes the color name from the next field.
+# Unknown names are ignored, so existing lines parse exactly as before.
+sub _parseCellOptions {
+    my (@fields) = @_;
+    my ($low, $high, $color);
+    my $expectColor = 0;
+    for my $i (0 .. $#fields) {
+        my $field = $fields[$i];
+        next if $field eq '';
+        if ($expectColor) {
+            $expectColor = 0;
+            $color = _cellColorName($field) unless defined $color;
+            next;
+        }
+        if (lc($field) eq 'color') {
+            $expectColor = 1;
+            next;
+        }
+        my $name = _cellColorName($field);
+        if (defined $name) {
+            $color = $name unless defined $color;
+            next;
+        }
+        my $position = $i + 5;
+        if ($position == 5) {
+            $low = _numOrUndef($field);
+        } elsif ($position == 6) {
+            $high = _numOrUndef($field);
+        }
+    }
+    return ($low, $high, $color);
+}
+
 sub parseScreensConfig {
     my ($text) = @_;
     $text = '' unless defined $text;
@@ -85,8 +137,8 @@ sub parseScreensConfig {
         next if @{ $current->{cells} } >= $maxCells;
 
         my @fields = map { trim($_) } split /\|/, $line, -1;
-        push @fields, '' while @fields < 6;
-        my ($entity, $label, $unit, $decimals, $low, $high) = @fields;
+        push @fields, '' while @fields < 7;
+        my ($entity, $label, $unit, $decimals) = @fields;
         next unless $entity ne '' && $entity ne '-';
         # Clock fields are normal sensor cells only. Structured virtual
         # layouts must not become raw clock, Wattson or Energy values.
@@ -94,13 +146,15 @@ sub parseScreensConfig {
         next if $current->{type} ne 'quadrants'
             && ($entity eq $VIRTUAL_PRICE_ADVICE || $entity eq $VIRTUAL_CURRENT_COST);
 
+        my ($low, $high, $color) = _parseCellOptions(@fields[4 .. $#fields]);
         push @{ $current->{cells} }, {
             entity   => $entity,
             label    => $label,
             unit     => $unit,
             decimals => ($decimals =~ /^\d+$/) ? 0 + $decimals : 1,
-            low      => _numOrUndef($low),
-            high     => _numOrUndef($high),
+            low      => $low,
+            high     => $high,
+            color    => $color,
         };
     }
     push @screens, $current if _screenHasContent($current);

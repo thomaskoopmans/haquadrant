@@ -103,6 +103,47 @@ is($reportedConfig->[1]{cells}[2]{entity},
 is($reportedConfig->[1]{cells}[2]{unit}, 'min', 'reported timestamp cell unit');
 is($reportedConfig->[1]{cells}[2]{decimals}, 0, 'reported timestamp cell decimals');
 
+# Explicit per-cell color override in the config line. A valid color name in
+# any trailing field sets the color; the keyword "color" takes the name from
+# the next field; numeric fields keep their positional low/high meaning.
+my $colorConfig = parseScreensConfig(<<'EOF');
+quadrants
+sensor.meterkast_electricity_meter_current_energy_cost | Huidige kosten | EUR | 2 | green
+sensor.a | A | W | 0 | color | red
+sensor.b | B | W | 0 | 100 | 200 | blue
+sensor.c | C | W | 0 | 100 | 200
+EOF
+is(scalar @{ $colorConfig->[0]{cells} }, 4, 'color config parses four cells');
+my $cc = $colorConfig->[0]{cells};
+is($cc->[0]{color}, 'green', 'color name in the low position sets the override');
+is($cc->[0]{low}, undef, 'color name does not become a low threshold');
+is($cc->[0]{decimals}, 2, 'color line keeps its decimals');
+is($cc->[0]{entity}, 'sensor.meterkast_electricity_meter_current_energy_cost',
+    'color line keeps its entity');
+is($cc->[1]{color}, 'red', 'color keyword takes the name from the next field');
+is($cc->[2]{color}, 'blue', 'color name after low and high sets the override');
+is($cc->[2]{low}, 100, 'color line keeps its low threshold');
+is($cc->[2]{high}, 200, 'color line keeps its high threshold');
+is($cc->[3]{color}, undef, 'line without a color name has no override');
+is($cc->[3]{low}, 100, 'plain line keeps its low threshold');
+is($cc->[3]{high}, 200, 'plain line keeps its high threshold');
+
+my $colorEdge = parseScreensConfig(<<'EOF');
+quadrants
+sensor.d | D | W | 0 | | 200
+sensor.e | E | W | 0 | notacolor
+sensor.f | F | W | 0 | GREEN
+sensor.g | G | W | 0 | color
+EOF
+my $ce = $colorEdge->[0]{cells};
+is($ce->[0]{low}, undef, 'empty low stays undef with a high threshold');
+is($ce->[0]{high}, 200, 'positional high survives an empty low');
+is($ce->[0]{color}, undef, 'empty low does not invent a color');
+is($ce->[1]{color}, undef, 'unknown color name is ignored');
+is($ce->[1]{low}, undef, 'unknown name does not become a threshold');
+is($ce->[2]{color}, 'green', 'color names are case-insensitive');
+is($ce->[3]{color}, undef, 'trailing color keyword without a name is ignored');
+
 my $modeScreens = parseScreensConfig(<<'EOF');
 quadrants
 sensor.a | A

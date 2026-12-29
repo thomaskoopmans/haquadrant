@@ -76,7 +76,7 @@ Do not replace the ZIP filenames or their URLs with unversioned `latest` downloa
 
 The Wattson configuration fallback and the screen-rotation footer no longer contain hard-coded English UI text. They use `self:string` tokens with formatting arguments. Their English fallback text is unchanged.
 
-In the current 1.2.9 working tree, the applet empty states, price advice, countdowns and footer have English and Dutch definitions; plugin advice fallbacks are Dutch (`Goedkoop`/`Duur`, `nog … min`/`over … min`). Plugin settings, installer metadata and repository XML also have EN/NL strings, and the visible example configuration is Dutch. `tests/test_repository.py` checks the applet tokens for Dutch translations, server tokens for EN+NL entries and Dutch repository metadata. Visual inspection passed for the inspected clean NL-locale SqueezePlay captures at 480×272; physical Touch fitting and rendering the LMS settings page in a real LMS remain unaccepted.
+In the current 1.2.10 working tree, the applet empty states, price advice, countdowns and footer have English and Dutch definitions; plugin advice fallbacks are Dutch (`Goedkoop`/`Duur`, `nog … min`/`over … min`). Plugin settings, installer metadata and repository XML also have EN/NL strings, and the visible example configuration is Dutch. `tests/test_repository.py` checks the applet tokens for Dutch translations, server tokens for EN+NL entries and Dutch repository metadata. Visual inspection passed for the inspected clean NL-locale SqueezePlay captures at 480×272; physical Touch fitting and rendering the LMS settings page in a real LMS remain unaccepted.
 
 ## SqueezePlay compatibility findings — 2026-12-25
 

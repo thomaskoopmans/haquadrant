@@ -693,6 +693,12 @@ class AppletSourceTest(unittest.TestCase):
         cls.util = (applet_dir / "HAQuadrantUtil.lua").read_text(
             encoding="utf-8"
         )
+        cls.plugin = (ROOT / "server-plugin" / "HAQuadrant" / "Plugin.pm").read_text(
+            encoding="utf-8"
+        )
+        cls.plugin_util = (ROOT / "server-plugin" / "HAQuadrant" / "Util.pm").read_text(
+            encoding="utf-8"
+        )
 
     def test_squeezeplay_sandbox_globals_are_explicitly_captured(self):
         for name in ("pcall", "tonumber", "tostring", "type"):
@@ -863,6 +869,16 @@ class AppletSourceTest(unittest.TestCase):
         )[0]
         self.assertNotIn("clockField", clock)
         self.assertIn("Util.cellText(cell, false)", self.applet)
+
+    def test_config_color_override_is_plumbed(self):
+        # A config line may name a color for a cell; the plugin validates it,
+        # flags it with color_override, and the applet prefers it over
+        # derived colors and the shared price background in clock and
+        # quadrant cells.
+        self.assertIn("sub _parseCellOptions", self.plugin_util)
+        self.assertIn("VALID_CELL_COLORS", self.plugin_util)
+        self.assertIn("color_override", self.plugin)
+        self.assertIn("color_override", self.applet)
 
     def test_publishable_ui_has_no_parallel_web_renderer(self):
         self.assertEqual(

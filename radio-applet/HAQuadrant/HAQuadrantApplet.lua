@@ -541,7 +541,10 @@ function _drawCell(self, surf, cell, rect, priceBackground)
         accent = Util.colorRgba(cell.color) or Util.defaultColor("accent")
     end
     local background = priceBackground
-    if not background and ok then
+    if isOk(cell.color_override) and Util.colorRgba(cell.color) then
+        -- An explicit config color wins over the shared price background.
+        background = cell.color
+    elseif not background and ok then
         background = cell.color
     end
     drawCard(surf, Util.cardRect(rect), accent, nil, background)
@@ -635,8 +638,16 @@ local function _drawClockFields(self, surf, cells, w, h)
             self:_drawFitted(surf, tostring(cell.label or ""),
                 Util.defaultColor("label"), rect.label,
                 FONT_REG, DESIGN.font.clockFieldLabel, DESIGN.minFont.clockFieldLabel)
+            local valueColor = valueColorForCell(cell)
+            if isOk(cell.color_override) and isOk(cell.ok) then
+                -- An explicit config color tints the clock field value.
+                local override = Util.colorRgba(cell.color)
+                if override then
+                    valueColor = override
+                end
+            end
             self:_drawFitted(surf, Util.cellText(cell, false),
-                valueColorForCell(cell), rect.value,
+                valueColor, rect.value,
                 FONT_BOLD, DESIGN.font.clockFieldValue, DESIGN.minFont.clockFieldValue)
         end
     end

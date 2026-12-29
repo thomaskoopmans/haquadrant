@@ -22,6 +22,7 @@ local Canvas    = require("jive.ui.Canvas")
 local Surface   = require("jive.ui.Surface")
 local Font      = require("jive.ui.Font")
 local Timer     = require("jive.ui.Timer")
+local Util      = require("applets.HAQuadrant.HAQuadrantUtil")
 
 _G.__framework = Framework
 _G.__screenSurface = Surface.newScreen(480, 272)
@@ -626,6 +627,57 @@ check("S15: clock redraw stays within budget", clockCost <= 15, clockCost)
 check("S15: quadrants redraw with timestamp cell stays within budget",
     quadrantsCost <= 30, quadrantsCost)
 check("S15: no warnings while measuring", #log.warns == 0, table.concat(log.warns, " | "))
+
+print("\n### S16: explicit config color override (clock + quadrants)")
+-- A config line may name a color for a cell; the plugin flags it with
+-- color_override so the applet prefers it over derived colors and the
+-- shared price background. Invalid names must fall back without errors.
+reset()
+boot()
+ss:setScreenSaver("whenOff", "HAQuadrant:openScreensaver")
+jiveMain:setSoftPowerState("off")
+local inst16 = appletManager.applets["HAQuadrant"]
+local cyan = 0x22D3EEFF
+local ok16, err16 = pcall(function()
+    __server.requests[#__server.requests].cb({ data = {
+        rotation = 10,
+        mode = "ok",
+        price_level = 65, -- shared price background is active
+        screens = {
+            { type = "clock", cells = {
+                { label = "Huidig verbruik", value = "680", unit = "W", ok = 1,
+                  color = "cyan", color_override = 1 },
+                { label = "Zon", value = "3200", unit = "W", ok = 1 } } },
+            { type = "quadrants", cells = {
+                { label = "Kosten", value = "1,23", unit = "EUR", ok = 1,
+                  color = "red", color_override = 1 },
+                { label = "Capot", value = "1", unit = "W", ok = 1,
+                  color = "notacolor", color_override = 1 },
+                { label = "Vermogen", value = "680", unit = "W", ok = 1 } } },
+        },
+    } }, nil)
+end)
+check("S16: override payload accepted", ok16, err16)
+-- record the colors the clock value texts are drawn with
+local drawnColors = {}
+local realDrawText = Surface.drawText
+Surface.drawText = function(self, font, color, text)
+    drawnColors[tostring(text)] = color
+    return realDrawText(self, font, color, text)
+end
+inst16.screenIndex = 1
+inst16.canvas:reDraw()
+inst16.screenIndex = 2
+inst16.canvas:reDraw()
+Surface.drawText = realDrawText
+check("S16: clock value uses the explicit cyan override",
+    drawnColors["680 W"] == cyan, tostring(drawnColors["680 W"]))
+check("S16: cell without override keeps the neutral value color",
+    drawnColors["3200 W"] == Util.defaultColor("value"),
+    tostring(drawnColors["3200 W"]))
+check("S16: invalid override name falls back without errors",
+    #log.warns == 0, table.concat(log.warns, " | "))
+check("S16: window alive after override draws", inst16.window ~= nil)
 
 print("\n==================================================")
 if failures == 0 then
