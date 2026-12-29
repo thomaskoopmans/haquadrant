@@ -843,9 +843,16 @@ class AppletSourceTest(unittest.TestCase):
         self.assertIn("if value == nil then", self.applet)
 
     def test_clock_fields_are_additive_and_legacy_clock_stays_unchanged(self):
+        # Without fields the legacy full-body text rect and accent positions
+        # return pixel-for-pixel; with fields the digits own a
+        # Fibonacci-capped top band and the values a display-height row.
         self.assertIn("text = { x = 0, y = 0, w = w, h = h }", self.util)
         self.assertIn("function _M.clockFieldRect", self.util)
         self.assertIn("FONT_BOLD, DESIGN.font.clock, DESIGN.minFont.clock", self.applet)
+        self.assertIn("DESIGN.space.mega", self.util)
+        self.assertIn("DESIGN.font.clockFieldLabel", self.applet)
+        self.assertIn("DESIGN.font.clockFieldValue", self.applet)
+        self.assertIn("DESIGN.minFont.clockFieldValue", self.applet)
         self.assertIn(
             "self:_drawClock(surf, w, bodyH, background, priceAccent)\n"
             "        _drawClockFields(self, surf, cells, w, bodyH)",

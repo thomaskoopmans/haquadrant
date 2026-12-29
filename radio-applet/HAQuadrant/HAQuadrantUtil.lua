@@ -39,6 +39,8 @@ local DESIGN = {
         quadrantValue = F[10],      -- 89
         quadrantUnit = F[7],        -- 21
         clock = F[11],              -- 144
+        clockFieldLabel = F[7],     -- 21
+        clockFieldValue = F[9],     -- 55
         wattsonLabel = F[8],        -- 34
         wattsonValue = F[11],       -- 144
         wattsonUnit = F[8],         -- 34
@@ -57,6 +59,8 @@ local DESIGN = {
         quadrantValue = 20,
         quadrantUnit = 12,
         clock = 48,
+        clockFieldLabel = 12,
+        clockFieldValue = 21,
         wattsonLabel = 18,
         wattsonValue = 64,
         wattsonUnit = 24,
@@ -316,26 +320,46 @@ end
 function _M.clockLayout(w, h)
     local margin = DESIGN.space.xl
     local accentW = math.min(DESIGN.space.display, math.max(0, w - 2 * margin))
+    local field = _M.clockFieldRect(1, w, h)
+    local text, topY, bottomY
+    if field then
+        -- With fields present the digits own a Fibonacci-capped band at the
+        -- top (space.mega = 144) instead of the full body, so the clock
+        -- renders a step smaller and the fields below render larger.
+        local bandY = DESIGN.space.md
+        local bandH = math.min(DESIGN.space.mega,
+            field.rule.y - DESIGN.space.sm - bandY)
+        text = { x = 0, y = bandY, w = w, h = math.max(0, bandH) }
+        topY = DESIGN.space.xs
+        bottomY = h - DESIGN.space.md
+    else
+        -- Legacy rendering without fields keeps the full-body text rect and
+        -- the original accent positions pixel-for-pixel.
+        text = { x = 0, y = 0, w = w, h = h }
+        topY = DESIGN.space.md
+        bottomY = math.max(0, h - DESIGN.space.lg)
+    end
     return {
-        text = { x = 0, y = 0, w = w, h = h },
+        text = text,
         topAccent = {
             x = margin,
-            y = DESIGN.space.md,
+            y = topY,
             w = accentW,
             h = DESIGN.space.xs,
         },
         bottomAccent = {
             x = math.max(margin, w - margin - accentW),
-            y = math.max(0, h - DESIGN.space.lg),
+            y = math.max(0, bottomY),
             w = accentW,
             h = DESIGN.space.xs,
         },
     }
 end
 
--- Two compact fields use the empty lower margin below the unchanged clock.
--- The legacy clockLayout above deliberately keeps its full-body text rect.
--- Below 224 px of body height, or on a narrow surface, retain the old clock
+-- Two fields share the lower margin below the digits. The value rectangle
+-- uses the Fibonacci display height (55) so values render around 45 pt
+-- instead of the previous ~17 pt; the label keeps its 21 pt row. Below
+-- 224 px of body height, or on a narrow surface, retain the old clock
 -- without additive fields rather than overlap or shrink the digits.
 function _M.clockFieldRect(index, w, h)
     if (index ~= 1 and index ~= 2) or h < 224 then
@@ -351,7 +375,7 @@ function _M.clockFieldRect(index, w, h)
     local x = index == 1 and margin or margin + fieldW + gap
     local width = index == 2 and math.max(0, w - margin - x) or fieldW
     local labelH = DESIGN.space.xl
-    local valueH = DESIGN.space.xl
+    local valueH = DESIGN.space.display
     local y = h - labelH - valueH - DESIGN.space.lg
     return {
         rule = {

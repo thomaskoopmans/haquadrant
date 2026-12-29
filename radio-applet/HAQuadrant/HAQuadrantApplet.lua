@@ -605,8 +605,9 @@ function _drawClock(self, surf, w, h, background, priceAccent)
             DESIGN.space.lg, "h")
     end
     Util.fillRect(surf, layout.bottomAccent, Util.defaultColor("divider"))
-    -- The legacy full-body text rectangle is intentional: it preserves the
-    -- existing large-clock fitting behavior on the Touch.
+    -- layout.text is the Fibonacci-capped top band when clock fields are
+    -- present (clock renders a step smaller) and the legacy full-body rect
+    -- otherwise, so field-less clocks keep their original rendering.
     self:_drawFitted(surf, text, Util.defaultColor("clockText"), layout.text,
         FONT_BOLD, DESIGN.font.clock, DESIGN.minFont.clock)
 end
@@ -618,8 +619,10 @@ local function valueColorForCell(cell)
     return Util.defaultColor("stale")
 end
 
--- Additive clock fields: _drawClock and clockLayout keep their legacy
--- geometry and font sizes. These fields occupy only the lower empty margin.
+-- Additive clock fields: with fields present the digits render in the
+-- Fibonacci-capped top band from clockLayout and the fields own the lower
+-- margin with a display-height value row, so values render around 45 pt
+-- instead of the previous ~17 pt while the clock steps down from 144 pt.
 local function _drawClockFields(self, surf, cells, w, h)
     if type(cells) ~= "table" then
         return
@@ -631,10 +634,10 @@ local function _drawClockFields(self, surf, cells, w, h)
             Util.fillRect(surf, rect.rule, Util.defaultColor("divider"))
             self:_drawFitted(surf, tostring(cell.label or ""),
                 Util.defaultColor("label"), rect.label,
-                FONT_REG, DESIGN.font.quadrantUnit, DESIGN.minFont.quadrantUnit)
+                FONT_REG, DESIGN.font.clockFieldLabel, DESIGN.minFont.clockFieldLabel)
             self:_drawFitted(surf, Util.cellText(cell, false),
                 valueColorForCell(cell), rect.value,
-                FONT_BOLD, DESIGN.font.quadrantLabel, DESIGN.minFont.quadrantLabel)
+                FONT_BOLD, DESIGN.font.clockFieldValue, DESIGN.minFont.clockFieldValue)
         end
     end
 end
