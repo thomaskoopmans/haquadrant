@@ -20,11 +20,11 @@ use Plugins::HAQuadrant::Util qw(
     trim parseScreensConfig formatValue resolveHAConfig sanitizeRotation
     backgroundColorForValue relativePriceLevel wattsonLevelForValue
     cheapCountdown priceAdvice forecastEntityIds forecastRetailPriceEntity
-    currentUsageCost
+    currentUsageCost parseHADatetime countdownParts formatCountdownText
     $VIRTUAL_COUNTDOWN $VIRTUAL_PRICE_ADVICE $VIRTUAL_CURRENT_COST
 );
 
-our $VERSION = '1.2.10';
+our $VERSION = '1.2.11';
 
 my $log = Slim::Utils::Log->addLogCategory({
     category     => 'plugin.haquadrant',
@@ -37,15 +37,15 @@ my $prefs = preferences('plugin.haquadrant');
 my $DEFAULT_CONFIG = <<'EOF';
 # Actionable standaard voor niet-technische gebruikers: prijsadvies, verbruik, zonneopbrengst, kosten en prijscontext.
 # Schermtypes: quadrants (standaard), clock, wattson en energy.
-# --- start een nieuw scherm. Wattson max 1 cel; clock max 2; quadrants en Energy max 4.
-# Clock toont max 2 velden onder de ongewijzigde klok. Energy-volgorde: links primair, rechts primair, saldo, temperatuur.
-# Eén cel per regel: entity | label | unit | decimals | low | high.
+# --- begint een nieuw scherm. Wattson max 1 cel; clock max 2; quadrants en Energy max 4.
+# Clock toont maximaal 2 velden in de onderste marge. Energy-volgorde: primaire cel links, primaire cel rechts, saldo, temperatuur.
+# Eén cel per regel: entity | label | unit | decimals | low | high | color.
 # Lege eenheden gebruiken het Home Assistant-unitattribuut. virtual.price_advice toont
 # Goedkoop/Duur, de aftelling en de venstergrens; de oudere
 # virtual.cheap_countdown blijft beschikbaar voor bestaande configuraties.
-# virtual.current_cost rekent het ingestelde verbruik (W of kW) maal de van de
+# virtual.current_cost rekent het ingestelde verbruik (W of kW) maal de door de
 # forecast afgeleide retailprijs (EUR/kWh) om naar EUR/uur.
-# Ontbrekende, onbekende, niet-beschikbare en misvormde statussen blijven de gedocumenteerde -- fallback.
+# Ontbrekende, onbekende, niet-beschikbare en misvormde statussen tonen de gedocumenteerde -- fallback.
 # Optionele technische referentie: examples/forecast-all.conf; dit is niet de standaard.
 clock
 sensor.electricity_meter_power_consumption | Huidig verbruik | W | 0
@@ -260,7 +260,7 @@ sub _respond {
                     && $formatted->{raw} > 0
                     && defined $warningBand && $warningBand eq 'red') {
                     my $warningText = string('PLUGIN_HAQUADRANT_COST_WARNING');
-                    $warningText = 'Duur zo doorgaan'
+                    $warningText = 'Duur als je zo doorgaat'
                         if !defined $warningText || $warningText eq '';
                     $outCell->{unit} .= ' · ' . $warningText;
                     $outCell->{color} = 'red';
@@ -317,6 +317,51 @@ sub _respond {
                     color => $cd ? $cd->{color} : undef,
                 };
                 next;
+            }
+
+            # A Home Assistant datetime sensor (device class timestamp)
+            # reports an ISO 8601 state. Render a localized countdown to that
+            # moment instead of the raw timestamp string: days and hours only
+            # when they apply, minutes always. Past moments clamp to zero, and
+            # a timestamp sensor with a malformed state keeps the documented
+            # '--' fallback instead of showing raw text.
+            my $stateAttrs =
+                ref $state eq 'HASH' && ref $state->{attributes} eq 'HASH'
+                ? $state->{attributes}
+                : {};
+            my $epoch = parseHADatetime(
+                ref $state eq 'HASH' ? $state->{state} : undef,
+            );
+            if (defined $epoch) {
+                my ($days, $hours, $minutes) = countdownParts($epoch - time());
+                push @cells, {
+                    label => $cell->{label},
+                    value => formatCountdownText(
+                        $days, $hours, $minutes,
+                        string('PLUGIN_HAQUADRANT_COUNTDOWN_DAY'),
+                        string('PLUGIN_HAQUADRANT_COUNTDOWN_HOUR'),
+                        string('PLUGIN_HAQUADRANT_COUNTDOWN_MINUTE'),
+                    ),
+                    unit  => $cell->{unit},
+                    ok    => 1,
+                    color => undef,
+                };
+                next;
+            }
+            if (($stateAttrs->{device_class} || '') eq 'timestamp') {
+                my $rawState = ref $state eq 'HASH' ? $state->{state} : undef;
+                if (defined $rawState && $rawState ne ''
+                    && lc($rawState) ne 'unknown'
+                    && lc($rawState) ne 'unavailable') {
+                    push @cells, {
+                        label => $cell->{label},
+                        value => '--',
+                        unit  => $cell->{unit},
+                        ok    => 0,
+                        color => undef,
+                    };
+                    next;
+                }
             }
 
             my $formatted = formatValue($state, $cell);
@@ -460,8 +505,8 @@ sub buildRepoXml {
             sha="$sha1">
       <title lang="EN">HA Quadrant Screensaver</title>
       <title lang="NL">HA Quadrant-screensaver</title>
-      <desc lang="EN">Four rotating screen types: quadrants, a price-colored clock, a Wattson power display and a large Home Assistant energy dashboard for reading at two meters.</desc>
-      <desc lang="NL">Vier roteerende schermtypes: quadranten, een klok met prijskleur, een Wattson-vermogensweergave en een groot Home Assistant-energiedashboard voor lezen op twee meter.</desc>
+      <desc lang="EN">Four rotating screen types: quadrants, a price-colored clock, a Wattson power display and a large Home Assistant energy dashboard, designed for reading at two meters.</desc>
+      <desc lang="NL">Vier roterende schermtypes: quadranten, een klok die meekleurt met de stroomprijs, een Wattson-vermogensweergave en een groot Home Assistant-energiedashboard, ontworpen om op twee meter afstand te lezen.</desc>
     </applet>
   </applets>
 </extensions>

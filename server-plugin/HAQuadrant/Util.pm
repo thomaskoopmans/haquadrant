@@ -10,6 +10,7 @@ our @EXPORT_OK = qw(
     colorForValue backgroundColorForValue relativePriceLevel wattsonLevelForValue
     resolveHAConfig cheapCountdown priceAdvice forecastEntityIds
     forecastRetailPriceEntity currentUsageCost
+    parseHADatetime countdownParts formatCountdownText
     $VIRTUAL_COUNTDOWN $VIRTUAL_PRICE_ADVICE $VIRTUAL_CURRENT_COST
 );
 
@@ -279,6 +280,41 @@ sub _parseIsoUtc {
     my $offset = $hours * 3600 + $minutes * 60;
     $epoch -= $sign eq '+' ? $offset : -$offset;
     return $epoch;
+}
+
+# Public wrapper for cell states: a Home Assistant datetime sensor reports an
+# ISO 8601 timestamp, which parseHADatetime turns into a UTC epoch.
+sub parseHADatetime {
+    my ($s) = @_;
+    return _parseIsoUtc($s);
+}
+
+# Countdown display contract: days appear only when at least a day remains,
+# hours only when at least an hour remains, and minutes always show. Rounding
+# follows the existing countdown convention (half-up on whole minutes).
+sub countdownParts {
+    my ($remainingSeconds) = @_;
+    my $seconds = _numOrUndef($remainingSeconds);
+    $seconds = 0 unless defined $seconds && $seconds > 0;
+    my $totalMinutes = int($seconds / 60 + 0.5);
+    my $days    = int($totalMinutes / 1440);
+    my $hours   = int(($totalMinutes % 1440) / 60);
+    my $minutes = $totalMinutes % 60;
+    return ($days, $hours, $minutes);
+}
+
+# Composes the localized countdown text from the parts. The caller supplies
+# the localized sprintf formats so this helper stays free of LMS imports.
+sub formatCountdownText {
+    my ($days, $hours, $minutes, $dayFormat, $hourFormat, $minuteFormat) = @_;
+    $dayFormat    = '%dd'    unless defined $dayFormat    && $dayFormat ne '';
+    $hourFormat   = '%dh'    unless defined $hourFormat   && $hourFormat ne '';
+    $minuteFormat = '%d min' unless defined $minuteFormat && $minuteFormat ne '';
+    my @parts;
+    push @parts, sprintf($dayFormat, $days) if $days > 0;
+    push @parts, sprintf($hourFormat, $hours) if $days > 0 || $hours > 0;
+    push @parts, sprintf($minuteFormat, $minutes);
+    return join(' ', @parts);
 }
 
 sub _percentile {

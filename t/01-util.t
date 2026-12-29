@@ -12,6 +12,7 @@ Plugins::HAQuadrant::Util->import(qw(
     colorForValue backgroundColorForValue relativePriceLevel wattsonLevelForValue
     resolveHAConfig cheapCountdown priceAdvice forecastEntityIds
     forecastRetailPriceEntity currentUsageCost
+    parseHADatetime countdownParts formatCountdownText
 ));
 
 is(trim('  a b  '), 'a b', 'trim');
@@ -387,6 +388,9 @@ is(formatValue(undef, $cell)->{value}, '--', 'missing state placeholder');
 is(formatValue({ state => 'unavailable' }, $cell)->{ok}, 0, 'unavailable not ok');
 is(formatValue({ state => 'on' }, $cell)->{value}, 'on', 'text state passed through');
 my $tsCell = { unit => 'min', decimals => 0, low => undef, high => undef };
+# formatValue itself still passes text through; the plugin intercepts ISO
+# datetime states before formatValue and renders them as countdowns
+# (covered in t/02-plugin-load.t).
 my $tsFormatted = formatValue(
     { state => '2026-12-28 16:00:00+01:00', attributes => {} }, $tsCell,
 );
@@ -630,5 +634,58 @@ is($advice->{color}, 'green', 'legacy green band keeps its cheap color');
 is($advice->{minutes}, 25, 'legacy cheap remaining minutes are preserved');
 is($advice->{window_end}, timegm(0, 0, 1, 20, 11, 2026),
     'series advice exposes the cheap window end');
+
+# Datetime countdown helpers: parsing, decomposition and composition stay
+# pure so the display rules are testable without LMS.
+my $utcNoon = timegm(0, 0, 12, 15, 0, 2026);
+is(parseHADatetime('2026-01-15T12:00:00Z'), $utcNoon,
+    'ISO datetime with Z parses to a UTC epoch');
+is(parseHADatetime('2026-01-15T13:00:00+01:00'), $utcNoon,
+    'positive zone offset normalizes to UTC');
+is(parseHADatetime('2026-01-15T06:30:00-05:30'), $utcNoon,
+    'negative half-hour offset normalizes to UTC');
+is(parseHADatetime('2026-01-15 12:00:00+00:00'), $utcNoon,
+    'space separator with numeric zone parses');
+is(parseHADatetime('2026-01-15T12:00:00.123Z'), $utcNoon,
+    'fractional seconds parse');
+ok(!defined parseHADatetime('2026-01-15'),
+    'a date without time is not a datetime state');
+ok(!defined parseHADatetime('12.34'), 'a numeric state is not a datetime');
+ok(!defined parseHADatetime('unknown'), 'unknown is not a datetime');
+ok(!defined parseHADatetime(undef), 'a missing state is not a datetime');
+ok(!defined parseHADatetime('2026-13-15T12:00:00Z'),
+    'an invalid month is rejected');
+
+is_deeply([countdownParts(45 * 60)], [0, 0, 45],
+    'under an hour decomposes to minutes only');
+is_deeply([countdownParts(30)], [0, 0, 1],
+    'minute rounding is half-up');
+is_deeply([countdownParts(5 * 3600 + 30 * 60)], [0, 5, 30],
+    'hours and minutes decompose without days');
+is_deeply([countdownParts(2 * 86400 + 5 * 3600 + 30 * 60)], [2, 5, 30],
+    'days hours and minutes decompose together');
+is_deeply([countdownParts(86400)], [1, 0, 0],
+    'exactly one day decomposes to a day boundary');
+is_deeply([countdownParts(0)], [0, 0, 0], 'zero remaining clamps to zero');
+is_deeply([countdownParts(-3600)], [0, 0, 0], 'past moments clamp to zero');
+is_deeply([countdownParts(undef)], [0, 0, 0], 'missing input clamps to zero');
+is_deeply([countdownParts('abc')], [0, 0, 0], 'non-numeric input clamps to zero');
+
+is(formatCountdownText(2, 5, 30, '%dd', '%du', '%d min'), '2d 5u 30 min',
+    'Dutch countdown shows days hours and minutes');
+is(formatCountdownText(2, 5, 30, '%dd', '%dh', '%d min'), '2d 5h 30 min',
+    'English countdown uses the localized hour suffix');
+is(formatCountdownText(0, 5, 30, '%dd', '%du', '%d min'), '5u 30 min',
+    'days are omitted under one day');
+is(formatCountdownText(0, 0, 45, '%dd', '%du', '%d min'), '45 min',
+    'hours are omitted under one hour');
+is(formatCountdownText(1, 0, 0, '%dd', '%du', '%d min'), '1d 0u 0 min',
+    'zero hours and minutes still show at a day boundary');
+is(formatCountdownText(0, 1, 0, '%dd', '%du', '%d min'), '1u 0 min',
+    'zero minutes still show at an hour boundary');
+is(formatCountdownText(0, 0, 0, '%dd', '%du', '%d min'), '0 min',
+    'a zero countdown shows minutes only');
+is(formatCountdownText(0, 5, 30, undef, undef, undef), '5h 30 min',
+    'missing formats fall back to the English defaults');
 
 done_testing();

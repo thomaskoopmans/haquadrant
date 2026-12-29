@@ -27,14 +27,14 @@ APPLET_FILES = (
 APPLET_TARGET = "baby|fab4|jive|squeezeplay|jivelite"
 DESCRIPTION = (
     "Four rotating screen types: quadrants, a price-colored clock, a Wattson "
-    "power display and a large Home Assistant energy dashboard for reading "
-    "at two meters."
+    "power display and a large Home Assistant energy dashboard, designed for "
+    "reading at two meters."
 )
 TITLE_NL = "HA Quadrant-screensaver"
 DESCRIPTION_NL = (
-    "Vier roteerende schermtypes: quadranten, een klok met prijskleur, een "
-    "Wattson-vermogensweergave en een groot Home Assistant-energiedashboard "
-    "voor lezen op twee meter."
+    "Vier roterende schermtypes: quadranten, een klok die meekleurt met de "
+    "stroomprijs, een Wattson-vermogensweergave en een groot Home "
+    "Assistant-energiedashboard, ontworpen om op twee meter afstand te lezen."
 )
 REPOSITORY_TITLE_NL = "HAQuadrant-repository"
 PLUGIN_REQUIRED_FILES = {

@@ -16,7 +16,7 @@ HA_QUADRANT_WAITING
 
 HA_QUADRANT_NEXT_IN
 	EN	%d/%d  next in %ds
-	NL	%d/%d  volgende over %ds
+	NL	%d/%d  volgend scherm over %ds
 
 HA_QUADRANT_PRICE_CHEAP
 	EN	Cheap

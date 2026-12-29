@@ -665,14 +665,38 @@ class RepositoryTest(unittest.TestCase):
         self.assertIn("string('PLUGIN_HAQUADRANT_COST_WARNING')", plugin)
         self.assertEqual(
             translations["EN"].get("PLUGIN_HAQUADRANT_COST_WARNING"),
-            "Expensive to continue",
+            "Expensive at this rate",
         )
         self.assertEqual(
             translations["NL"].get("PLUGIN_HAQUADRANT_COST_WARNING"),
-            "Duur zo doorgaan",
+            "Duur als je zo doorgaat",
+        )
+        for token in (
+            "PLUGIN_HAQUADRANT_COUNTDOWN_DAY",
+            "PLUGIN_HAQUADRANT_COUNTDOWN_HOUR",
+            "PLUGIN_HAQUADRANT_COUNTDOWN_MINUTE",
+        ):
+            self.assertIn("string('%s')" % token, plugin)
+        self.assertEqual(
+            translations["EN"].get("PLUGIN_HAQUADRANT_COUNTDOWN_DAY"), "%dd"
+        )
+        self.assertEqual(
+            translations["NL"].get("PLUGIN_HAQUADRANT_COUNTDOWN_DAY"), "%dd"
+        )
+        self.assertEqual(
+            translations["EN"].get("PLUGIN_HAQUADRANT_COUNTDOWN_HOUR"), "%dh"
+        )
+        self.assertEqual(
+            translations["NL"].get("PLUGIN_HAQUADRANT_COUNTDOWN_HOUR"), "%du"
+        )
+        self.assertEqual(
+            translations["EN"].get("PLUGIN_HAQUADRANT_COUNTDOWN_MINUTE"), "%d min"
+        )
+        self.assertEqual(
+            translations["NL"].get("PLUGIN_HAQUADRANT_COUNTDOWN_MINUTE"), "%d min"
         )
         self.assertIn('<title lang="NL">HA Quadrant-screensaver</title>', plugin)
-        self.assertIn('<desc lang="NL">Vier roteerende schermtypes:', plugin)
+        self.assertIn('<desc lang="NL">Vier roterende schermtypes:', plugin)
         for hardcoded in (
             "Home Assistant connection",
             "Seconds per screen",

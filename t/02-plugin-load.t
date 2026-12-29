@@ -58,7 +58,10 @@ BEGIN {
     our %STRINGS = (
         PLUGIN_HAQUADRANT => 'HA Quadrant Screensaver',
         PLUGIN_HAQUADRANT_DESC => 'Localized description',
-        PLUGIN_HAQUADRANT_COST_WARNING => 'Duur zo doorgaan',
+        PLUGIN_HAQUADRANT_COST_WARNING => 'Duur als je zo doorgaat',
+        PLUGIN_HAQUADRANT_COUNTDOWN_DAY => '%dd',
+        PLUGIN_HAQUADRANT_COUNTDOWN_HOUR => '%du',
+        PLUGIN_HAQUADRANT_COUNTDOWN_MINUTE => '%d min',
     );
     sub string {
         my ($token) = @_;
@@ -130,7 +133,7 @@ my $localizedXml = Plugins::HAQuadrant::Plugin::buildRepoXml(
 );
 like($localizedXml, qr/<title lang="NL">HA Quadrant-screensaver<\/title>/,
     'legacy repository XML includes a Dutch title');
-like($localizedXml, qr/<desc lang="NL">Vier roteerende schermtypes:/,
+like($localizedXml, qr/<desc lang="NL">Vier roterende schermtypes:/,
     'legacy repository XML includes a Dutch description');
 
 {
@@ -348,7 +351,7 @@ Plugins::HAQuadrant::Plugin::_respond(
 );
 my $warningCell = $warningRequest->{results}{screens}[0]{cells}[0];
 is($warningCell->{value}, '0,50', 'warning keeps the calculated cost visible');
-is($warningCell->{unit}, 'EUR/uur · Duur zo doorgaan',
+is($warningCell->{unit}, 'EUR/uur · Duur als je zo doorgaat',
     'red relative price explicitly warns that continuing is expensive');
 is($warningCell->{color}, 'red', 'warning also uses the semantic red accent');
 is($warningCell->{cost_warning}, 1, 'warning is exposed as structured cell metadata');
@@ -682,5 +685,107 @@ EOF
     is($request->{results}{screens}[1]{cells}[0]{value}, '2000',
         'shared consumption also renders on quadrants');
 }
+
+# Datetime sensor states render as localized countdowns instead of the raw
+# ISO timestamp: days and hours only when they apply, minutes always.
+my $dtNow = time();
+my $dtScreens = [{
+    type  => 'quadrants',
+    cells => [
+        {
+            entity => 'sensor.window_end', label => 'Tot', unit => '',
+            decimals => 0, source => 'sensor.window_end',
+        },
+        {
+            entity => 'sensor.window_soon', label => 'Straks', unit => '',
+            decimals => 0, source => 'sensor.window_soon',
+        },
+        {
+            entity => 'sensor.window_past', label => 'Voorbij', unit => '',
+            decimals => 0, source => 'sensor.window_past',
+        },
+        {
+            entity => 'sensor.window_colored', label => 'Kleur', unit => '',
+            decimals => 0, source => 'sensor.window_colored', color => 'cyan',
+        },
+    ],
+}, {
+    type  => 'clock',
+    cells => [
+        {
+            entity => 'sensor.window_end', label => 'Tot', unit => '',
+            decimals => 0, source => 'sensor.window_end',
+        },
+        {
+            entity => 'sensor.window_text', label => 'Tekst', unit => '',
+            decimals => 0, source => 'sensor.window_text',
+        },
+    ],
+}, {
+    type  => 'quadrants',
+    cells => [
+        {
+            entity => 'sensor.window_broken', label => 'Kapot', unit => '',
+            decimals => 0, source => 'sensor.window_broken',
+        },
+    ],
+}];
+my %dtStates = (
+    'sensor.window_end' => {
+        state => adviceIsoUtc($dtNow + 2 * 86400 + 5 * 3600 + 30 * 60),
+        attributes => { device_class => 'timestamp' },
+    },
+    'sensor.window_soon' => {
+        state => adviceIsoUtc($dtNow + 45 * 60),
+        attributes => {},
+    },
+    'sensor.window_past' => {
+        state => adviceIsoUtc($dtNow - 3600),
+        attributes => { device_class => 'timestamp' },
+    },
+    'sensor.window_colored' => {
+        state => adviceIsoUtc($dtNow + 3600),
+        attributes => { device_class => 'timestamp' },
+    },
+    'sensor.window_text' => { state => 'not-a-datetime', attributes => {} },
+    'sensor.window_broken' => {
+        state => '15-01-2026 12:00',
+        attributes => { device_class => 'timestamp' },
+    },
+);
+my $dtRequest = Local::AdviceRequest->new();
+Plugins::HAQuadrant::Plugin::_respond(
+    $dtRequest, $dtScreens, 10, 'custom', \%dtStates, { entity => '' },
+);
+my $dtCells = $dtRequest->{results}{screens}[0]{cells};
+like($dtCells->[0]{value}, qr/^2d 5u (29|30|31) min$/,
+    'datetime cell shows a days-hours-minutes countdown');
+is($dtCells->[0]{ok}, 1, 'datetime countdown is marked ok');
+like($dtCells->[1]{value}, qr/^4[45] min$/,
+    'under an hour the countdown shows minutes only');
+unlike($dtCells->[1]{value}, qr/[du]/,
+    'no day or hour component appears under an hour');
+is($dtCells->[1]{ok}, 1,
+    'an ISO state without device class still counts down');
+is($dtCells->[2]{value}, '0 min',
+    'a past datetime clamps to a zero countdown');
+like($dtCells->[3]{value}, qr/^(1u 0|59) min$/,
+    'an hour boundary countdown keeps hours and minutes');
+is($dtCells->[3]{color}, 'cyan',
+    'config color override still applies to a countdown cell');
+is($dtCells->[3]{color_override}, 1,
+    'config color override flag survives on a countdown cell');
+my $dtClockCells = $dtRequest->{results}{screens}[1]{cells};
+like($dtClockCells->[0]{value}, qr/^2d 5u (29|30|31) min$/,
+    'clock fields render datetime countdowns too');
+is($dtClockCells->[1]{value}, 'not-a-datetime',
+    'non-datetime text still passes through raw');
+is($dtClockCells->[1]{ok}, 1, 'raw text cells keep their ok flag');
+my $dtBrokenCell = $dtRequest->{results}{screens}[2]{cells}[0];
+is($dtBrokenCell->{value}, '--',
+    'a malformed timestamp device class uses the documented fallback');
+is($dtBrokenCell->{ok}, 0,
+    'a malformed timestamp device class is not marked ok');
+ok($dtRequest->{done}, 'datetime response completes normally');
 
 done_testing();
