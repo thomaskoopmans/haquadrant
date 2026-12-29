@@ -47,8 +47,8 @@ PLUGIN_HAQUADRANT_SETTINGS_SCREENS
 	NL	Schermen
 
 PLUGIN_HAQUADRANT_SETTINGS_SCREENS_DESC
-	EN	Rotation is the number of seconds per screen, from 3 to 300. The forecast entity feeds virtual.cheap_countdown and virtual.price_advice. For price advice, use the integration's price_forecast_series entity; related cheapest-window entities are derived automatically, preferring retail with market/series fallbacks. virtual.current_cost multiplies the power entity (W or kW) by the derived current retail price (EUR/kWh) and shows EUR/hour; invalid or missing inputs show --.
-	NL	Rotatie is het aantal seconden per scherm, van 3 tot 300. De forecast-entiteit levert gegevens aan virtual.cheap_countdown en virtual.price_advice. Gebruik voor prijsadvies de price_forecast_series-entiteit van de integratie; gerelateerde entiteiten voor het goedkoopste venster worden automatisch afgeleid, met voorkeur voor retail en fallbacks naar markt/reeks. virtual.current_cost vermenigvuldigt de vermogissentiteit (W of kW) met de afgeleide actuele retailprijs (EUR/kWh) en toont EUR/uur; ongeldige of ontbrekende invoer toont --.
+	EN	Rotation is the number of seconds per screen, from 3 to 300. The forecast entity feeds virtual.cheap_countdown and virtual.price_advice. For price advice, use the integration's price_forecast_series entity; related cheapest-window entities are derived automatically, preferring retail with market/series fallbacks. virtual.current_cost multiplies the power entity (W or kW) by the derived current retail price (EUR/kWh) and shows EUR/uur; invalid or missing inputs show --.
+	NL	Rotatie is het aantal seconden per scherm, van 3 tot 300. De forecast-entiteit levert gegevens aan virtual.cheap_countdown en virtual.price_advice. Gebruik voor prijsadvies de price_forecast_series-entiteit van de integratie; gerelateerde entiteiten voor het goedkoopste venster worden automatisch afgeleid, met voorkeur voor retail en terugval naar markt/reeks. virtual.current_cost vermenigvuldigt de vermogissentiteit (W of kW) met de afgeleide actuele retailprijs (EUR/kWh) en toont EUR/uur; ongeldige of ontbrekende invoer toont --.
 
 PLUGIN_HAQUADRANT_SETTINGS_ROTATION
 	EN	Seconds per screen
@@ -68,7 +68,7 @@ PLUGIN_HAQUADRANT_SETTINGS_RELATIVE_COLOR
 
 PLUGIN_HAQUADRANT_SETTINGS_RELATIVE_COLOR_DESC
 	EN	Optional override for the combined_score_now sensor derived from the forecast. The value runs from 0 to 100: 0 is expensive/red, 50 is orange and 100 is cheap/green; current applets interpolate continuously. The thresholds only supply bands for older applets. Leave the entity empty to use combined_score_now automatically; missing or invalid data retains the documented fallback.
-	NL	Optionele override voor de combined_score_now-sensor die van de forecast is afgeleid. De waarde loopt van 0 tot 100: 0 is duur/rood, 50 is oranje en 100 is goedkoop/groen; huidige applets interpoleren continu. De drempels leveren alleen banden voor oudere applets. Laat de entiteit leeg om combined_score_now automatisch te gebruiken; bij ontbrekende of ongeldige gegevens blijft de gedocumenteerde fallback gelden.
+	NL	Optionele override voor de combined_score_now-sensor die van de forecast is afgeleid. De waarde loopt van 0 tot 100: 0 is duur/rood, 50 is oranje en 100 is goedkoop/groen; huidige applets interpoleren continu. De drempels leveren alleen banden voor oudere applets. Laat de entiteit leeg om combined_score_now automatisch te gebruiken; bij ontbrekende of ongeldige gegevens geldt de gedocumenteerde terugvalwaarde.
 
 PLUGIN_HAQUADRANT_SETTINGS_RELATIVE_SENSOR
 	EN	Relative cheapness sensor (optional override)
@@ -87,8 +87,8 @@ PLUGIN_HAQUADRANT_SETTINGS_SCREEN_CONFIG
 	NL	Schermconfiguratie
 
 PLUGIN_HAQUADRANT_SETTINGS_SCREEN_CONFIG_DESC
-	EN	Four types: quadrants (default), clock, wattson and energy. Put a type on its own line and use --- between screens. Cells: entity | label | unit | decimals | low | high | color. Clock shows up to 2 fields below the digit band. Wattson uses 1 power cell. Energy uses 4 cells in this order: left primary, right primary, balance, temperature. A cell with a datetime sensor shows a countdown to that moment instead of the raw timestamp. Large high-contrast layouts are optimized for reading at two meters.
-	NL	Vier types: quadrants (standaard), clock, wattson en energy. Zet een type op een eigen regel en gebruik --- tussen schermen. Cellen: entity | label | unit | decimals | low | high | color. Clock toont maximaal 2 velden onder de cijferband. Wattson gebruikt 1 vermogenscel. Energy gebruikt 4 cellen in deze volgorde: primaire cel links, primaire cel rechts, saldo, temperatuur. Een cel met een datum-tijdsensor toont een aftelling tot dat moment in plaats van de ruwe tijdstempel. Grote layouts met hoog contrast zijn geoptimaliseerd voor het lezen op twee meter afstand.
+	EN	Four types: quadrants (default), clock, wattson and energy. Put a type on its own line and use --- between screens. Cells: entity | label | unit | decimals | low | high | color. Clock shows up to 2 fields below the digit band. Wattson uses 1 power cell. Energy uses 4 cells in this order: left primary, right primary, balance, temperature. A cell whose sensor has device class timestamp shows a countdown to that moment instead of the raw timestamp. Large high-contrast layouts are optimized for reading at two meters.
+	NL	Vier types: quadrants (standaard), clock, wattson en energy. Zet een type op een eigen regel en gebruik --- tussen schermen. Cellen: entity | label | unit | decimals | low | high | color. Clock toont maximaal 2 velden onder de cijferband. Wattson gebruikt 1 vermogenscel. Energy gebruikt 4 cellen in deze volgorde: primaire cel links, primaire cel rechts, saldo, temperatuur. Een cel waarvan de sensor device class timestamp heeft, toont een aftelling tot dat moment in plaats van de ruwe tijdstempel. Grote layouts met hoog contrast zijn geoptimaliseerd voor het lezen op twee meter afstand.
 
 PLUGIN_HAQUADRANT_SETTINGS_INSTALLER
 	EN	Applet installer

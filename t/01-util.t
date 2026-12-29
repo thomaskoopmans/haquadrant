@@ -145,6 +145,22 @@ is($ce->[1]{low}, undef, 'unknown name does not become a threshold');
 is($ce->[2]{color}, 'green', 'color names are case-insensitive');
 is($ce->[3]{color}, undef, 'trailing color keyword without a name is ignored');
 
+# Mixed-case applet tokens must survive the round trip: the plugin returns
+# the canonical name because the applet resolves color tokens
+# case-sensitively.
+my $colorCase = parseScreensConfig(<<'EOF');
+quadrants
+sensor.h | H | W | 0 | panelAlt
+sensor.i | I | W | 0 | CLOCKTEXT
+sensor.j | J | W | 0 | GaugeOff
+sensor.k | K | W | 0 | energyPanelAlt
+EOF
+my $ccase = $colorCase->[0]{cells};
+is($ccase->[0]{color}, 'panelAlt', 'mixed-case token keeps its canonical case');
+is($ccase->[1]{color}, 'clockText', 'uppercase input maps to the canonical token');
+is($ccase->[2]{color}, 'gaugeOff', 'capitalized input maps to the canonical token');
+is($ccase->[3]{color}, 'energyPanelAlt', 'energy token keeps its canonical case');
+
 my $modeScreens = parseScreensConfig(<<'EOF');
 quadrants
 sensor.a | A

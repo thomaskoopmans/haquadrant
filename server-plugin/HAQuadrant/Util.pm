@@ -68,12 +68,15 @@ my %VALID_CELL_COLORS = map { $_ => 1 } qw(
     value label stale bg panel panelAlt border divider accent clockText
     energyLabel energyPanel energyPanelAlt energyBorder electric gas gaugeOff
 );
+# Users may type any case, but the applet resolves color tokens
+# case-sensitively, so look up case-insensitively and return the canonical
+# mixed-case name (panelAlt, clockText, ...).
+my %CELL_COLOR_LOOKUP = map { lc($_) => $_ } keys %VALID_CELL_COLORS;
 
 sub _cellColorName {
     my ($value) = @_;
     return undef unless defined $value && !ref $value;
-    my $name = lc trim($value);
-    return $VALID_CELL_COLORS{$name} ? $name : undef;
+    return $CELL_COLOR_LOOKUP{lc trim($value)};
 }
 
 # Trailing cell fields after entity|label|unit|decimals. Numeric fields keep

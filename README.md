@@ -2,7 +2,7 @@
 
 LMS server plugin + SqueezePlay applet for the Squeezebox Touch (fab4, 480x272). It rotates configurable screens with live Home Assistant values, in large high-contrast layouts designed for reading at two meters.
 
-Version 1.2.11 provides four screen types:
+Version 1.2.12 provides four screen types:
 
 | Type | Layout | Cells |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Only `entity` is required; every other field is optional and may be left empty.
 | `label` | Short text above the value |
 | `unit` | Text below the value; empty uses the HA `unit_of_measurement` attribute |
 | `decimals` | Digits after the decimal point; default 1 |
-| `low`, `high` | Optional thresholds; one or both |
+| `low`, `high` | Optional thresholds; one or both — a single trailing number sets `low` |
 | `color` | Optional explicit color for this cell |
 
 ### Cell examples
@@ -57,7 +57,7 @@ sensor.meterkast_energy_price_forecast_eu_nl_combined_window_end | Tot goedkoop 
 
 A cell whose sensor state is an ISO 8601 datetime — Home Assistant sensors with device class `timestamp`, such as `..._combined_window_end` or `..._combined_window_start` — shows a countdown to that moment instead of the raw timestamp: `2d 5h 30 min` (NL: `2d 5u 30 min`) when more than a day remains, `5h 30 min` when more than an hour remains, and `45 min` under an hour. Days and hours appear only when they apply; minutes always show, and a past moment clamps to `0 min`. A `timestamp` sensor with a malformed state shows the documented `--` fallback. Leave the unit field empty — the countdown text carries its own units. The countdown refreshes with the 60-second value refresh.
 
-Valid colors: `green`, `orange`, `red`, `blue`, `cyan`, `purple`, `magenta`, `value`, `label`, `stale`, `bg`, `panel`, `panelAlt`, `border`, `divider`, `accent`, `clockText`, `energyLabel`, `energyPanel`, `energyPanelAlt`, `energyBorder`, `electric`, `gas`, `gaugeOff`. Unknown names are ignored, so existing lines parse exactly as before. An explicit color wins over threshold colors and over the shared price background for that cell.
+Valid colors (case-insensitive input; the canonical token name is used): semantic colors `green`, `orange`, `red`, `blue`, `cyan`, `purple`, `magenta`, `electric`, `gas`, `accent`; layout tokens `value`, `label`, `stale`, `bg`, `panel`, `panelAlt`, `border`, `divider`, `clockText`, `energyLabel`, `energyPanel`, `energyPanelAlt`, `energyBorder`, `gaugeOff`. Unknown names are ignored, so existing lines parse exactly as before. An explicit color wins over threshold colors and over the shared price background for that cell.
 
 ### Screen examples
 
@@ -99,7 +99,7 @@ Screen notes:
 
 | Cell | Shows |
 | --- | --- |
-| `virtual.price_advice` | `Goedkoop`/`Duur` with countdown and window boundary, derived from the forecast entity |
+| `virtual.price_advice` | `Goedkoop`/`Duur` (Cheap/Expensive) with countdown and window boundary, derived from the forecast entity |
 | `virtual.current_cost` | Power × current retail price → EUR/uur, e.g. `2000 W × 0,25 EUR/kWh = 0,50 EUR/uur` |
 | `virtual.cheap_countdown` | Legacy numeric countdown from the forecast's `raw_today`/`raw_tomorrow` series |
 
@@ -158,7 +158,7 @@ Prerequisites: LMS 8.0+, a SqueezePlay player, Home Assistant, Perl with `Test::
 For a publishable build, set the versioned artifact base URL whose tag matches the plugin version:
 
 ```bash
-HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.11" bash scripts/build.sh
+HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.12" bash scripts/build.sh
 ```
 
 The build writes `dist/`: the flat four-file applet zip (also copied to `server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip`), versioned plugin and applet zips, and `repo.xml` with both SHA-1 values. Without `HAQUADRANT_REPO_BASE_URL` the XML uses the reserved `example.invalid` placeholder and is not publishable. The applet zip must stay flat — directory entries can hang the SqueezePlay installer — and the build checks this. The build only writes local files; publishing requires explicit authorization.
@@ -224,6 +224,7 @@ Full verification evidence per version lives in `docs/release-notes.md`.
 | 1.2.9 | Clock rebalance: smaller digits, sensor values around 45 pt |
 | 1.2.10 | Per-cell color override in the screen configuration |
 | 1.2.11 | Datetime sensors (device class `timestamp`) render as localized countdowns; EN/NL copy fixes and README overhaul |
+| 1.2.12 | Fix mixed-case color names being ignored; settings copy fixes; color-name consistency test |
 
 ## References
 

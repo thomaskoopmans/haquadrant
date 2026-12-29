@@ -904,6 +904,27 @@ class AppletSourceTest(unittest.TestCase):
         self.assertIn("color_override", self.plugin)
         self.assertIn("color_override", self.applet)
 
+    def test_color_names_are_consistent_everywhere(self):
+        # The documented color names must match the plugin validation list
+        # and the applet COLORS table exactly. The applet resolves tokens
+        # case-sensitively, so a name that is valid in one place but not
+        # another fails silently on the Touch.
+        m = re.search(
+            r"%VALID_CELL_COLORS = map \{ \$_ => 1 \} qw\((.*?)\);",
+            self.plugin_util,
+            re.S,
+        )
+        self.assertIsNotNone(m, "plugin color list not found")
+        perl_colors = set(m.group(1).split())
+        colors_block = self.util.split("local COLORS = {", 1)[1].split("}", 1)[0]
+        lua_colors = set(re.findall(r"^\s*(\w+)\s*=", colors_block, re.M))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        m = re.search(r"Valid colors.*?:(.*?)\. Unknown names", readme, re.S)
+        self.assertIsNotNone(m, "README color list not found")
+        readme_colors = set(re.findall(r"`(\w+)`", m.group(1)))
+        self.assertEqual(perl_colors, lua_colors)
+        self.assertEqual(perl_colors, readme_colors)
+
     def test_publishable_ui_has_no_parallel_web_renderer(self):
         self.assertEqual(
             set(renderer.APPLET_FILES),
