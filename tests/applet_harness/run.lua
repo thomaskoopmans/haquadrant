@@ -679,6 +679,59 @@ check("S16: invalid override name falls back without errors",
     #log.warns == 0, table.concat(log.warns, " | "))
 check("S16: window alive after override draws", inst16.window ~= nil)
 
+print("\n### S17: quadrant threshold colors on clock fields")
+-- The plugin derives green/orange/red from a cell's low/high thresholds and
+-- sends them as cell.color without color_override; clock fields must tint
+-- their value with it exactly like quadrant cards do, while cells without a
+-- color keep the neutral value color.
+reset()
+boot()
+ss:setScreenSaver("whenOff", "HAQuadrant:openScreensaver")
+jiveMain:setSoftPowerState("off")
+local inst17 = appletManager.applets["HAQuadrant"]
+local green17 = 0x34D399FF
+local orange17 = 0xFBBF24FF
+local ok17, err17 = pcall(function()
+    __server.requests[#__server.requests].cb({ data = {
+        rotation = 10,
+        mode = "ok",
+        screens = {
+            { type = "clock", cells = {
+                { label = "Verbruik", value = "680", unit = "W", ok = 1,
+                  color = "green" },
+                { label = "Kosten", value = "1,23", unit = "EUR", ok = 1,
+                  color = "orange" } } },
+            { type = "quadrants", cells = {
+                { label = "Vermogen", value = "42", unit = "W", ok = 1,
+                  color = "green" },
+                { label = "Netto", value = "7", unit = "W", ok = 1 } } },
+        },
+    } }, nil)
+end)
+check("S17: threshold payload accepted", ok17, err17)
+local drawn17 = {}
+local realDrawText17 = Surface.drawText
+Surface.drawText = function(self, font, color, text)
+    drawn17[tostring(text)] = color
+    return realDrawText17(self, font, color, text)
+end
+inst17.screenIndex = 1
+inst17.canvas:reDraw()
+inst17.screenIndex = 2
+inst17.canvas:reDraw()
+Surface.drawText = realDrawText17
+check("S17: clock field value uses the threshold green",
+    drawn17["680 W"] == green17, tostring(drawn17["680 W"]))
+check("S17: second clock field uses the threshold orange",
+    drawn17["1,23 EUR"] == orange17, tostring(drawn17["1,23 EUR"]))
+check("S17: quadrant value keeps its threshold green",
+    drawn17["42"] == green17, tostring(drawn17["42"]))
+check("S17: cell without a color keeps the neutral value color",
+    drawn17["7"] == Util.defaultColor("value"), tostring(drawn17["7"]))
+check("S17: no draw warnings from threshold colors",
+    #log.warns == 0, table.concat(log.warns, " | "))
+check("S17: window alive after threshold draws", inst17.window ~= nil)
+
 print("\n==================================================")
 if failures == 0 then
     print("ALL CHECKS PASSED")

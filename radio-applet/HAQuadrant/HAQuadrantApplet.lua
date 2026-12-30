@@ -639,11 +639,14 @@ local function _drawClockFields(self, surf, cells, w, h)
                 Util.defaultColor("label"), rect.label,
                 FONT_REG, DESIGN.font.clockFieldLabel, DESIGN.minFont.clockFieldLabel)
             local valueColor = valueColorForCell(cell)
-            if isOk(cell.color_override) and isOk(cell.ok) then
-                -- An explicit config color tints the clock field value.
-                local override = Util.colorRgba(cell.color)
-                if override then
-                    valueColor = override
+            if isOk(cell.ok) then
+                -- Quadrant logic on the clock: any cell color tints the field
+                -- value, whether the plugin derived it from low/high
+                -- thresholds or from an explicit config color override,
+                -- exactly like quadrant cards.
+                local tint = Util.colorRgba(cell.color)
+                if tint then
+                    valueColor = tint
                 end
             end
             self:_drawFitted(surf, Util.cellText(cell, false),

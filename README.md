@@ -2,12 +2,12 @@
 
 LMS server plugin + SqueezePlay applet for the Squeezebox Touch (fab4, 480x272). It rotates configurable screens with live Home Assistant values, in large high-contrast layouts designed for reading at two meters.
 
-Version 1.2.12 provides four screen types:
+Version 1.2.13 provides four screen types:
 
 | Type | Layout | Cells |
 | --- | --- | --- |
 | `quadrants` | 2x2 value cards with optional green/orange/red thresholds; the default for existing configurations | max 4 |
-| `clock` | 24-hour clock; the background follows the relative price (0 = expensive/red, 100 = cheap/green); up to 2 sensor fields below the digits | max 2 |
+| `clock` | 24-hour clock; the background follows the relative price (0 = expensive/red, 100 = cheap/green); up to 2 sensor fields below the digits with the same threshold and color logic as quadrant cells | max 2 |
 | `wattson` | One large power value, a five-segment gauge and a blue-to-red scale | 1 |
 | `energy` | Dashboard: Touch clock, temperature, two large primary values and a balance line | 4, fixed order |
 
@@ -91,7 +91,7 @@ Cells beyond the maximum are ignored. Missing, unknown, unavailable or malformed
 Screen notes:
 
 - **quadrants**: low-is-cheap green/orange/red text and accents; thresholds also supply fallback backgrounds when no relative price score is available.
-- **clock**: with fields present the digits render in a capped top band (about 119 pt) and the values around 45 pt; a clock without fields keeps the legacy full-body rendering unchanged.
+- **clock**: with fields present the digits render in a capped top band (about 119 pt) and the values around 45 pt; a clock without fields keeps the legacy full-body rendering unchanged. Field values use the same color logic as quadrant cells: low/high thresholds tint the value green/orange/red, an explicit color override wins, and datetime states show a countdown.
 - **wattson**: default thresholds 300/3000 in the sensor's own unit (use W thresholds for a W sensor). The value starts at 144 pt and shrinks no further than 64 pt; the five bands run blue, cyan, purple, magenta, red. The color sequence is an approximation — the original REUK page blocked automated access — not a verified copy of the original device.
 - **energy**: cells are positional — left primary, right primary, balance, temperature in the top-right corner; the top-left clock comes from the Touch. The primary tiles are not hard-coded to a domain, so solar helpers are valid. The applet reads current states through the Home Assistant REST API; it does not read Energy frontend cards or WebSocket data. For euro values, use daily cost and balance helpers.
 
@@ -158,7 +158,7 @@ Prerequisites: LMS 8.0+, a SqueezePlay player, Home Assistant, Perl with `Test::
 For a publishable build, set the versioned artifact base URL whose tag matches the plugin version:
 
 ```bash
-HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.12" bash scripts/build.sh
+HAQUADRANT_REPO_BASE_URL="https://github.com/thomaskoopmans/haquadrant/releases/download/1.2.13" bash scripts/build.sh
 ```
 
 The build writes `dist/`: the flat four-file applet zip (also copied to `server-plugin/HAQuadrant/AppletDist/HAQuadrant.zip`), versioned plugin and applet zips, and `repo.xml` with both SHA-1 values. Without `HAQUADRANT_REPO_BASE_URL` the XML uses the reserved `example.invalid` placeholder and is not publishable. The applet zip must stay flat — directory entries can hang the SqueezePlay installer — and the build checks this. The build only writes local files; publishing requires explicit authorization.
@@ -225,6 +225,7 @@ Full verification evidence per version lives in `docs/release-notes.md`.
 | 1.2.10 | Per-cell color override in the screen configuration |
 | 1.2.11 | Datetime sensors (device class `timestamp`) render as localized countdowns; EN/NL copy fixes and README overhaul |
 | 1.2.12 | Fix mixed-case color names being ignored; settings copy fixes; color-name consistency test |
+| 1.2.13 | Clock fields use the same threshold and color logic as quadrant cells |
 
 ## References
 

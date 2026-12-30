@@ -24,7 +24,7 @@ use Plugins::HAQuadrant::Util qw(
     $VIRTUAL_COUNTDOWN $VIRTUAL_PRICE_ADVICE $VIRTUAL_CURRENT_COST
 );
 
-our $VERSION = '1.2.12';
+our $VERSION = '1.2.13';
 
 my $log = Slim::Utils::Log->addLogCategory({
     category     => 'plugin.haquadrant',

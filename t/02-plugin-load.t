@@ -272,6 +272,15 @@ my $colorScreens = [{
             low => 0, high => 1000,
         },
     ],
+}, {
+    type  => 'clock',
+    cells => [
+        {
+            entity => 'sensor.power', label => 'Vermogen', unit => 'W',
+            decimals => 0, source => 'sensor.power',
+            low => 500, high => 1500,
+        },
+    ],
 }];
 my $colorRequest = Local::AdviceRequest->new();
 Plugins::HAQuadrant::Plugin::_respond(
@@ -288,6 +297,11 @@ ok(!defined $colorCells->[1]{color_override},
     'cell without a config color carries no override flag');
 is($colorCells->[1]{color}, 'orange',
     'cell without a config color keeps its derived threshold color');
+my $colorClockCell = $colorRequest->{results}{screens}[1]{cells}[0];
+is($colorClockCell->{color}, 'orange',
+    'plugin derives threshold colors for clock fields too');
+ok(!defined $colorClockCell->{color_override},
+    'threshold-derived clock color carries no override flag');
 
 my $costScreens = [{
     type  => 'quadrants',
